@@ -77,6 +77,15 @@ func TestReadCache(t *testing.T) {
 	if kev, _, _ := st.KnownExploited(ctx); len(kev) != 1 {
 		t.Fatal("catalog not read again")
 	}
+	// A write that changes nothing keeps everything: every complete snapshot deletes the target's GitOps rows, mostly
+	// none, and the SBOMs of every image were read again several times a minute.
+	before := st.Generations("image_sboms", "services")
+	if err := st.SetWorkloadGitOps(ctx, sc, "no-such-target", nil, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if after := st.Generations("image_sboms", "services"); after != before {
+		t.Fatalf("an empty delete dropped what is kept: %s → %s", before, after)
+	}
 }
 
 func TestWrittenTable(t *testing.T) {
