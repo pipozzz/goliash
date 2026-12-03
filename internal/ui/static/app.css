@@ -314,6 +314,7 @@ textarea.mono { font-family: var(--mono); font-size: 12.5px; }
 .tile span { font-weight: 600; }
 .tile small { color: var(--muted); font-size: 12px; }
 .tile.warn strong { color: var(--warn); }
+.tile.bad strong { color: var(--bad); }
 /* Empty tiles step back by colour, not opacity, so their text stays readable. */
 .tile.zero { background: transparent; }
 .tile.zero strong, .tile.zero span { color: var(--muted); }

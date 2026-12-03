@@ -23,8 +23,10 @@ templ VulnsPage(v VulnsView) {
 				<a class="button secondary" href={ templ.URL(vulnsCSVHref(v)) } hx-boost="false">Export CSV</a>
 				if v.OnlyKEV {
 					<a href={ templ.URL(vulnsHref(v, "kev", "")) }>Every vulnerability</a>
+				} else if v.Exploitable {
+					<a href={ templ.URL(vulnsHref(v, "exploitable", "")) }>Every vulnerability</a>
 				} else {
-					<a href={ templ.URL(vulnsHref(v, "kev", "1")) }>Only exploited in the wild</a>
+					<a href={ templ.URL(vulnsHref(v, "exploitable", "1")) } title="Exploited in the wild (CISA) or likely to be in the next 30 days (FIRST's EPSS, 10% or more)">Only exploitable</a>
 				}
 				if v.Exposed {
 					<a href={ templ.URL(vulnsHref(v, "exposed", "")) }>Exposed or not</a>
@@ -47,6 +49,9 @@ templ VulnsPage(v VulnsView) {
 			}
 			if v.Exposed {
 				<input type="hidden" name="exposed" value="1"/>
+			}
+			if v.Exploitable {
+				<input type="hidden" name="exploitable" value="1"/>
 			}
 			<label class="grow"><span class="sr-only">Vulnerability, package or service</span><input name="q" value={ v.Query } placeholder="CVE-2024-3094, openssl, payments-api, region:eu-west-1" title="A CVE, a package or a service; region:…, account:…, os:… keep what runs there"/></label>
 			<button type="submit">Check</button>
@@ -112,7 +117,11 @@ templ VulnsPage(v VulnsView) {
 									</td>
 									<td>
 										if ways := exposedWays(f); len(ways) > 0 {
-											@exposedBadge(ways, "eol")
+											if exploitable(f) {
+												@exposedBadge(ways, "eol")
+											} else {
+												@exposedBadge(ways, "neutral")
+											}
 										}
 										if f.Exploited != nil {
 											<span class="badge eol" title={ "CISA: " + f.Exploited.Name + ", added " + f.Exploited.DateAdded }>exploited</span>
@@ -133,6 +142,9 @@ templ VulnsPage(v VulnsView) {
 											<span class={ "badge", severityClass(f.Severity) }>{ strings.ToLower(f.Severity) }</span>
 										} else if f.Exploited == nil {
 											<span class="muted">—</span>
+										}
+										if t := epssText(f.EPSS); t != "" {
+											<span class={ "badge", templ.KV("eol", f.Likely()), templ.KV("neutral", !f.Likely()) } title={ epssTitle(f.EPSS) }>{ t }</span>
 										}
 									</td>
 									<td>

@@ -279,6 +279,14 @@ templ updateRow(it UpdateItem, canAck bool, ret string) {
 				for _, cve := range it.Exploited {
 					<a class="badge eol" href={ templ.URL("/security/vulns?q=" + cve) } title="Exploited in the wild (CISA KEV), in the running image's packages">{ "exploited " + cve }</a>
 				}
+				for i, cve := range it.Likely {
+					if i < likelyShown {
+						<a class="badge warn" href={ templ.URL("/security/vulns?q=" + cve) } title="Likely to be exploited in the next 30 days (FIRST's EPSS, 10% or more), in the running image's packages">{ "likely exploited " + cve }</a>
+					}
+				}
+				if len(it.Likely) > likelyShown {
+					<a class="badge warn" href={ templ.URL(likelyMoreHref(it)) } title={ likelyMoreTitle(it) }>{ "+" + itoa(len(it.Likely)-likelyShown) + " more likely exploited" }</a>
+				}
 				if it.Ticket != nil {
 					<a class="badge neutral" href={ safeLink(it.Ticket.URL) } target="_blank" rel="noopener" title="The ticket filed for this upgrade; Goliash closes it once the upgrade runs">{ it.Ticket.Key }</a>
 				}

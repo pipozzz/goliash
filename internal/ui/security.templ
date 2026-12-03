@@ -39,6 +39,13 @@ templ SecurityPage(v SecurityView) {
 		@securityNav(v)
 		@sinceYesterday(v)
 		<div class="tiles">
+			if v.Vulns.WithSBOM > 0 {
+				<a class={ "tile", templ.KV("bad", v.Vulns.Exploited+v.Vulns.Likely > 0) } href="/security/vulns?exploitable=1" title="Vulnerabilities exploited in the wild (CISA) or likely to be in the next 30 days (FIRST's EPSS, 10% or more)">
+					<strong>{ itoa(v.Vulns.Exploited + v.Vulns.Likely) }</strong>
+					<span>Exploitable</span>
+					<small>{ itoa(v.Vulns.Exploited) + " exploited in the wild, " + itoa(v.Vulns.Likely) + " likely soon, in " + v.Prod.Name }</small>
+				</a>
+			}
 			<a class={ "tile", templ.KV("warn", v.ProdMedian > 30), templ.KV("on", v.Show == "") } href={ templ.URL(securityHref(v, "") + "#exposure") } title="Every exposure">
 				<strong>{ days(v.ProdMedian) }</strong>
 				<span>Median exposure</span>
@@ -266,6 +273,12 @@ templ SecurityPage(v SecurityView) {
 							<span class="muted">{ plural(v.Vulns.FromPackages, "image has", "images have") + " no SBOM: Goliash read its system packages (dpkg, apk, RPM) from the image, not its application's dependencies." }</span>
 						}
 					</p>
+					if v.Vulns.Likely > 0 {
+						<p class="notice pending">
+							<a href="/security/vulns?exploitable=1"><strong>{ plural(v.Vulns.Likely, "vulnerability is", "vulnerabilities are") } likely to be exploited</strong></a>
+							{ " in the next 30 days (FIRST's EPSS, 10% or more), though not listed as exploited yet." }
+						</p>
+					}
 					if v.Vulns.Exploited > 0 {
 						<p class="notice error">
 							<a href="/security/vulns?kev=1"><strong>{ plural(v.Vulns.Exploited, "vulnerability is", "vulnerabilities are") } exploited in the wild</strong></a> (CISA KEV): patch these first.

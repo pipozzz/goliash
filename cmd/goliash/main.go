@@ -563,6 +563,10 @@ func serve(ctx context.Context, args []string) error {
 		if kevURL := os.Getenv("GOLIASH_KEV_URL"); kevURL != "off" {
 			checker.SetKEV(versions.NewKEV(kevURL))
 		}
+		// FIRST's exploit prediction scores of the CVEs found, to put the likely exploited first: CVE IDs only.
+		if epssURL := os.Getenv("GOLIASH_EPSS_URL"); epssURL != "off" {
+			checker.SetEPSS(versions.NewEPSS(epssURL))
+		}
 		// Debian's security tracker, for what OSV's copy of it lags behind on: no data about the images leaves.
 		if u := os.Getenv("GOLIASH_DEBIAN_TRACKER_URL"); u != "off" {
 			checker.SetDebianTracker(u)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -490,7 +491,9 @@ type VulnsView struct {
 	LooksCVE bool // the query is a vulnerability ID
 	Enabled  bool // vulnerability lookups are on
 	OnlyKEV  bool // only vulnerabilities exploited in the wild
-	Exposed  bool // only those in images reachable from outside
+	// Exploitable keeps those exploited in the wild or likely to be soon (EPSS at least versions.LikelyEPSS).
+	Exploitable bool
+	Exposed     bool // only those in images reachable from outside
 	// ExploitedDays is the remediation deadline for an exploited vulnerability, which mitigations of those with no
 	// fix are due by; 0 without one.
 	ExploitedDays int
@@ -506,6 +509,7 @@ func (s *Server) vulns(w http.ResponseWriter, r *http.Request, p auth.Principal)
 		Base: withFlash(s.base(ctx, p, "security", "Vulnerabilities"), r), Query: strings.TrimSpace(r.URL.Query().Get("q")),
 		All: r.URL.Query().Get("env") == "all", Enabled: s.checker != nil && s.checker.OSVEnabled(),
 		OnlyKEV: r.URL.Query().Get("kev") == "1", Exposed: r.URL.Query().Get("exposed") == "1",
+		Exploitable: r.URL.Query().Get("exploitable") == "1",
 	}
 	envID := ""
 	for _, e := range envs {
@@ -548,7 +552,8 @@ func (s *Server) vulns(w http.ResponseWriter, r *http.Request, p auth.Principal)
 	q := strings.ToUpper(strings.TrimSpace(rest))
 	v.LooksCVE = versions.CVEOf(q) != "" || strings.HasPrefix(q, "GHSA-")
 	for _, f := range v.Findings {
-		if (q != "" && !versions.FindingMatches(f, q)) || (v.OnlyKEV && f.Exploited == nil) || (v.Exposed && !f.IsExposed()) {
+		if (q != "" && !versions.FindingMatches(f, q)) || (v.OnlyKEV && f.Exploited == nil) || (v.Exposed && !f.IsExposed()) ||
+			(v.Exploitable && !exploitable(f)) {
 			continue
 		}
 		if len(where) > 0 {
@@ -642,7 +647,7 @@ func byPackage(f versions.VulnFinding) []PackageUse {
 // vulnsHref links the vulnerability list with its filters.
 // vulnsUnfiltered is the page without its exploited and exposed filters.
 func vulnsUnfiltered(v VulnsView) string {
-	v.OnlyKEV, v.Exposed = false, false
+	v.OnlyKEV, v.Exposed, v.Exploitable = false, false, false
 	return vulnsHref(v, "", "")
 }
 
@@ -659,6 +664,9 @@ func vulnsHref(v VulnsView, key, value string) string {
 	}
 	if v.Exposed {
 		q.Set("exposed", "1")
+	}
+	if v.Exploitable {
+		q.Set("exploitable", "1")
 	}
 	if value == "" {
 		q.Del(key)
@@ -877,15 +885,34 @@ func (s *Server) vulnsCSV(w http.ResponseWriter, r *http.Request, p auth.Princip
 		return err
 	}
 	query, onlyKEV, exposed := strings.ToUpper(strings.TrimSpace(q.Get("q"))), q.Get("kev") == "1", q.Get("exposed") == "1"
+	onlyExploitable := q.Get("exploitable") == "1"
 	var findings []versions.VulnFinding
 	for _, f := range rep.Findings {
-		if (query != "" && !versions.FindingMatches(f, query)) || (onlyKEV && f.Exploited == nil) || (exposed && !f.IsExposed()) {
+		if (query != "" && !versions.FindingMatches(f, query)) || (onlyKEV && f.Exploited == nil) || (exposed && !f.IsExposed()) ||
+			(onlyExploitable && !exploitable(f)) {
 			continue
 		}
 		findings = append(findings, f)
 	}
 	csvHeaders(w, "vulnerabilities")
 	return versions.WriteVulnsCSV(w, findings, time.Now())
+}
+
+// exploitable says a vulnerability is exploited in the wild (CISA) or likely to be soon (FIRST's EPSS).
+func exploitable(f versions.VulnFinding) bool { return f.Exploited != nil || f.Likely() }
+
+// epssText words FIRST's prediction for a badge: "EPSS 94%", "EPSS 3%"; "" below 1%, which is most CVEs.
+func epssText(e *store.EPSS) string {
+	if e == nil || e.Score < 0.01 {
+		return ""
+	}
+	return "EPSS " + strconv.Itoa(max(1, int(e.Score*100))) + "%" // 0.9998 is 99%, not a certainty
+}
+
+// epssTitle explains the badge.
+func epssTitle(e *store.EPSS) string {
+	return fmt.Sprintf("FIRST's Exploit Prediction Scoring System: a %.1f%% chance it is exploited in the next 30 days, higher than %d%% of CVEs (scored %s)",
+		e.Score*100, int(e.Percentile*100), e.ScoredOn)
 }
 
 // lastEnv is the last environment (production) unless all is asked for: its ID ("" for all) and name.
