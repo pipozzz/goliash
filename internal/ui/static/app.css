@@ -140,7 +140,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .targets { font-size: 11.5px; color: var(--faint); }
 .none { color: var(--faint); }
 .latest .tag { color: var(--muted); }
-.badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+/* A long badge (fixes CVE-…, CVE-…, CVE-…) wraps inside its cell instead of running out of it on a phone. */
+.badges .badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 .badge { display: inline-flex; align-items: center; gap: 4px; font: 600 11px/1.2 var(--sans); padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
 .badge.env, .badge.declared { background: var(--warn-soft); color: var(--warn); }
 .badge.upstream { background: var(--info-soft); color: var(--info); }
@@ -570,6 +572,7 @@ table.updates tr[data-level="inconsistent"] td.svc { box-shadow: inset 3px 0 0 v
 table.updates tr[data-level="upstream"] td.svc { box-shadow: inset 3px 0 0 var(--info); }
 table.updates tr[data-level="env"] td.svc { box-shadow: inset 3px 0 0 var(--warn); }
 table.updates .upgrade { white-space: nowrap; }
+table.updates .upgrade .promo-vulns { white-space: normal; }
 table.updates .upgrade .arrow { color: var(--faint); margin: 0 6px; }
 /* No newer release known: what fixes its exploited vulnerability instead. */
 table.updates .upgrade .host-fixes { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; white-space: normal; max-width: 40ch; }
@@ -1120,6 +1123,7 @@ a.live:hover { text-decoration: underline; }
   table.cards td.upgrade { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
   table.cards td.upgrade::before { flex: 0 0 96px; margin-right: 4px; }
   table.cards td.upgrade > * { grid-column: auto; }
+  table.cards td.upgrade > details, table.cards td.upgrade > .remedy { flex: 1 1 100%; min-width: 0; }
   table.cards td.svc { padding-left: 10px; }
 }
 
@@ -1361,8 +1365,10 @@ html.goli-done .goli-bell { animation: goli-ring 0.45s ease-in-out 3; }
 /* Touch screens: a finger needs about 28px. The links and small buttons get a taller hit
    area from padding, given back as negative margin, so the layout stays where it was. */
 @media (pointer: coarse) {
-  :where(main :not(.segmented) > a:not(.button):not([class*="cell"]):not([class*="tile"])), .brand, button.link, .toolbar-link { padding-block: 7px; margin-block: -7px; }
-  :where(main td a:not(.button)), button.link { padding-inline: 4px; margin-inline: -4px; }
+  /* Not badges: they keep their padding, so the negative margin alone would pull a wrapped row over the one
+     above; their ::after below gives them the larger hit area instead. */
+  :where(main :not(.segmented) > a:not(.button):not(.badge):not([class*="cell"]):not([class*="tile"])), .brand, button.link, .toolbar-link { padding-block: 7px; margin-block: -7px; }
+  :where(main td a:not(.button):not(.badge)), button.link { padding-inline: 4px; margin-inline: -4px; }
   button.link { padding-block: 8px; margin-block: -8px; min-width: 28px; }
   main a.badge { position: relative; }
   main a.badge::after { content: ""; position: absolute; inset: -6px -2px; }
@@ -1374,6 +1380,27 @@ html.goli-done .goli-bell { animation: goli-ring 0.45s ease-in-out 3; }
   table.cards td[data-label=""], table.cards td[colspan] { display: block; }
   table.cards td[data-label=""]::before, table.cards td[colspan]::before { content: none; }
   table.cards td.card-empty { display: none; }
+}
+/* Tables of upgrades have more columns than a tablet or a narrow window fits: cards there too. */
+@media (min-width: 721px) and (max-width: 1000px) {
+  table.cards.wide-cards thead { display: none; }
+  table.cards.wide-cards, table.cards.wide-cards tbody, table.cards.wide-cards tr, table.cards.wide-cards td { display: block; width: 100%; }
+  table.cards.wide-cards tr { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  table.cards.wide-cards td { border: 0; padding: 3px 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 10px; align-items: start; justify-items: start; overflow-wrap: anywhere; }
+  table.cards.wide-cards td::before { content: attr(data-label); color: var(--muted); font: 600 11px/1.9 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; }
+  table.cards.wide-cards td > * { grid-column: 2; }
+  table.cards.wide-cards td:first-child { display: block; padding-bottom: 4px; }
+  table.cards.wide-cards td:first-child::before { content: none; }
+  .scroll:has(> table.cards.wide-cards) { overflow: visible; }
+  table.cards.wide-cards td.upgrade { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  table.cards.wide-cards td.upgrade::before { flex: 0 0 96px; margin-right: 4px; }
+  table.cards.wide-cards td.upgrade > * { grid-column: auto; }
+  table.cards.wide-cards td.upgrade > details, table.cards.wide-cards td.upgrade > .remedy { flex: 1 1 100%; min-width: 0; }
+  table.cards.wide-cards td.svc { padding-left: 10px; }
+
+  table.cards.wide-cards td[data-label=""], table.cards.wide-cards td[colspan] { display: block; }
+  table.cards.wide-cards td[data-label=""]::before, table.cards.wide-cards td[colspan]::before { content: none; }
+  table.cards.wide-cards td.card-empty { display: none; }
 }
 .nav[data-more-right] { mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 .nav[data-more-left] { mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }

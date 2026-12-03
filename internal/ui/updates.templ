@@ -98,7 +98,7 @@ templ UpdatesPage(v UpdatesView) {
 					</div>
 				} else {
 					<div class="scroll" tabindex="0">
-						<table class="updates cards">
+						<table class="updates cards wide-cards">
 							<thead>
 								<tr>
 									<th>Service</th>
@@ -156,7 +156,7 @@ templ UpdatesPage(v UpdatesView) {
 			<details class="panel acked">
 				<summary class="panel-head"><h2>Acknowledged</h2><span class="muted">{ plural(len(v.Acked), "update", "updates") } put off on purpose</span></summary>
 				<div class="scroll" tabindex="0">
-					<table class="updates cards">
+					<table class="updates cards wide-cards">
 						<tbody>
 							for _, it := range v.Acked {
 								@updateRow(it, false, "")

@@ -251,12 +251,17 @@ templ SecurityPage(v SecurityView) {
 				</form>
 				if v.Vulns.WithSBOM == 0 {
 					<p class="hint">No running image has an SBOM Goliash could read yet. Build with <code>docker buildx build --sbom=true</code> (official images have one) and Goliash reads it from the registry.</p>
+				} else if len(v.Vulns.Findings) == 0 && v.Vulns.Unasked > 0 {
+					<p class="muted">{ "Looking up the packages of " + plural(v.Vulns.WithSBOM, "image", "images") + " on OSV (" + plural(v.Vulns.Unasked, "package", "packages") + " to go)…" }</p>
 				} else {
 					<p>
 						<a href="/security/vulns"><strong>{ plural(len(v.Vulns.Findings), "known vulnerability", "known vulnerabilities") }</strong></a>
 						{ " in " + plural(v.Vulns.Packages, "package", "packages") + " of " }
 						{ itoa(v.Vulns.WithSBOM) } of { itoa(v.Vulns.Images) } images with an SBOM;
 						{ itoa(v.Vulns.Fixable) } with a fixed version out.
+						if v.Vulns.Pending > 0 || v.Vulns.Unasked > 0 {
+							<span class="muted">{ " Still looking some up on OSV: the count may change." }</span>
+						}
 						if v.Vulns.FromPackages > 0 {
 							<span class="muted">{ plural(v.Vulns.FromPackages, "image has", "images have") + " no SBOM: Goliash read its system packages (dpkg, apk, RPM) from the image, not its application's dependencies." }</span>
 						}
