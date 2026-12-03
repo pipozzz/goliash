@@ -363,13 +363,28 @@ func TestRollingUpdateFlap(t *testing.T) {
 	}
 }
 
-// A snapshot that changes nothing writes no instance again; the instances' last sighting still moves on.
+// A snapshot that changes nothing writes no instance again; the instances' last sighting still moves on (in the
+// table: what is kept of the running instances may lag by the cache's TTL).
 func TestUnchangedSnapshotWritesNothing(t *testing.T) {
 	w := newWorld(t)
+	sighting := func() store.Instance {
+		t.Helper()
+		all, err := w.st.ListTargetInstances(context.Background(), w.ws.Scope(), w.target.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range all {
+			if i.ContainerName == "app" {
+				return i
+			}
+		}
+		t.Fatal("no app container")
+		return store.Instance{}
+	}
 	w.send(true, payments(map[string]int{"1.4.2": 3}, false))
-	before := w.active()["payments-api/app:1.4.2"]
+	before := sighting()
 	w.send(true, payments(map[string]int{"1.4.2": 3}, false))
-	after := w.active()["payments-api/app:1.4.2"]
+	after := sighting()
 	if after.ID != before.ID || !after.LastSeenAt.After(before.LastSeenAt) {
 		t.Fatalf("last sighting did not move: %v → %v", before.LastSeenAt, after.LastSeenAt)
 	}

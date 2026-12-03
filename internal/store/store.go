@@ -223,6 +223,13 @@ func (s *Store) touch(ctx context.Context, q queryer, query string, args ...any)
 
 func (s *Store) exec(ctx context.Context, q queryer, query string, args ...any) (sql.Result, error) {
 	res, err := q.ExecContext(ctx, s.rebind(query), args...)
+	// A statement that changed no row leaves what is kept valid: a target's every snapshot deletes its GitOps rows
+	// before writing them again, mostly none, and a delete counted would drop every kept list several times a minute.
+	if err == nil {
+		if n, nerr := res.RowsAffected(); nerr == nil && n == 0 {
+			return res, nil
+		}
+	}
 	s.tables.wrote(q, query)
 	return res, err
 }

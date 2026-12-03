@@ -65,6 +65,19 @@ func (s *Store) listImageSBOMs(ctx context.Context, sc Scope) (map[string]ImageS
 	}
 	defer func() { _ = rows.Close() }()
 	out := map[string]ImageSBOM{}
+	// Images share most packages (the base's): one copy of each package URL, not one per image, keeps the SBOMs of a
+	// few hundred images a few megabytes in memory.
+	same := map[string]string{}
+	one := func(list []string) []string {
+		for i, p := range list {
+			if q, ok := same[p]; ok {
+				list[i] = q
+			} else {
+				same[p] = p
+			}
+		}
+		return list
+	}
 	for rows.Next() {
 		var b ImageSBOM
 		var purls string
@@ -75,7 +88,8 @@ func (s *Store) listImageSBOMs(ctx context.Context, sc Scope) (map[string]ImageS
 		b.GoLinkedRead = linked.Valid
 		_ = json.Unmarshal([]byte(linked.String), &b.GoLinked)
 		_ = json.Unmarshal([]byte(purls), &b.Purls)
-		b.Purls = dropMisread(b.Purls)
+		b.Purls = one(dropMisread(b.Purls))
+		b.GoLinked = one(b.GoLinked)
 		b.LicensesRead = licenses.Valid
 		_ = json.Unmarshal([]byte(licenses.String), &b.Licenses)
 		b.FetchedAt = b.FetchedAt.UTC()
@@ -243,6 +257,22 @@ func scanVulns(rows *sql.Rows, out map[string]Vuln) error {
 		out[v.ID] = v
 	}
 	return rows.Err()
+}
+
+// PruneSBOMs removes the SBOMs of images no instance has run since before, that no release names and that were
+// not read since before either: every deploy brings a new digest, and the SBOMs of images long gone otherwise pile up
+// and are read, whole, by every report. It returns how many went.
+func (s *Store) PruneSBOMs(ctx context.Context, before time.Time) (int64, error) {
+	before = before.UTC()
+	res, err := s.exec(ctx, s.db, `DELETE FROM image_sboms WHERE fetched_at < ?
+		AND NOT EXISTS (SELECT 1 FROM instances i WHERE i.workspace_id = image_sboms.workspace_id
+			AND i.digest = image_sboms.digest AND (i.removed_at IS NULL OR i.removed_at >= ?))
+		AND NOT EXISTS (SELECT 1 FROM release_images r WHERE r.workspace_id = image_sboms.workspace_id
+			AND r.digest = image_sboms.digest)`, before, before)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // PruneOSV removes OSV's answers for packages no image's SBOM lists any more (with their newest versions'), and the

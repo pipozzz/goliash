@@ -16,6 +16,7 @@ type HousekeepingResult struct {
 	LoginTokens   int64
 	History       int64
 	OSV           int64 // OSV answers and records of packages no image has any more
+	SBOMs         int64 // SBOMs of images that stopped running before the history kept
 }
 
 // historyKept is how long ended instance periods are kept for time travel.
@@ -28,7 +29,8 @@ const historyKept = 400 * 24 * time.Hour
 //   - delivered notifications older than 30 days, and ones given up on after 30 days;
 //   - expired sessions and sign-in tokens.
 //   - instance history periods that ended more than 400 days ago;
-//   - once a day, OSV's answers for packages no image has any more, and the records only they had.
+//   - once a day, the SBOMs of images nothing has run for sbomKept (and no release names), then OSV's answers for
+//     packages no image has any more, and the records only they had.
 //
 // Unprocessed snapshots are never removed.
 func (s *Store) Housekeep(ctx context.Context, keepSnapshots int) (HousekeepingResult, error) {
@@ -71,6 +73,11 @@ func (s *Store) Housekeep(ctx context.Context, keepSnapshots int) (HousekeepingR
 		*step.n += n
 	}
 	if last := s.osvPruned.Load(); now.Unix()-last >= int64(osvPruneEvery/time.Second) {
+		gone, err := s.PruneSBOMs(ctx, now.Add(-sbomKept))
+		if err != nil {
+			return r, err
+		}
+		r.SBOMs = gone
 		n, err := s.PruneOSV(ctx)
 		if err != nil {
 			return r, err
@@ -82,6 +89,10 @@ func (s *Store) Housekeep(ctx context.Context, keepSnapshots int) (HousekeepingR
 }
 
 const osvPruneEvery = 24 * time.Hour
+
+// sbomKept is how long the SBOM of an image that stopped running is kept: as long as the history, so the SBOM of
+// what ran at any moment of it still lists the images' packages.
+const sbomKept = historyKept
 
 // CountSnapshots returns how many snapshots are stored, for tests and metrics.
 func (s *Store) CountSnapshots(ctx context.Context) (int, error) {
