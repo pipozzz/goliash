@@ -115,6 +115,7 @@ type UpdateItem struct {
 	LevelLabel                           string
 	Skip                                 string // the version after Target: "skip this version" holds until a newer one
 	Exploited                            []string
+	Likely                               []string // likely to be exploited soon (FIRST's EPSS), not listed yet
 	Exposed                              []string // how the running version can be reached from outside
 	Maintenance                          []string // the patches the platform has waiting for it
 	MaintenanceOnly                      bool     // only what waits at the platform: no newer version, Remedy says what to do
@@ -296,7 +297,7 @@ func (s *Server) updatesView(r *http.Request, p auth.Principal) (UpdatesView, er
 			Env: u.Environment.Name, Running: u.Running, Target: u.Target, TargetURL: u.TargetURL, Jump: string(u.Jump),
 			Behind: u.Behind, EOL: u.EOL, EOLPassed: u.EOLPassed, Since: u.Since, Level: u.Urgency, On: strings.Join(u.On, ", "),
 			LevelLabel: versions.UrgencyLabels[u.Urgency], LevelClass: levelClasses[u.Urgency], Skip: nextVersion(u.Target),
-			Remedy: u.Remedy, Exploited: u.Exploited, Exposed: u.Exposed, Maintenance: u.Maintenance, MaintenanceOnly: u.MaintenanceOnly, Critical: u.Critical, Vulns: u.Vulns, SecurityFix: u.SecurityFix, Breaking: u.Breaking, Watched: watched[u.Service.ID],
+			Remedy: u.Remedy, Exploited: u.Exploited, Likely: u.Likely, Exposed: u.Exposed, Maintenance: u.Maintenance, MaintenanceOnly: u.MaintenanceOnly, Critical: u.Critical, Vulns: u.Vulns, SecurityFix: u.SecurityFix, Breaking: u.Breaking, Watched: watched[u.Service.ID],
 			Due: u.Due, DueFor: u.DueFor, ServiceID: u.Service.ID, EnvID: u.Environment.ID, Ticket: open[ticketKey(u.Service.ID, u.Environment.ID, u.App)],
 			TicketChannels: trackers, Path: u.Path, PathNote: u.PathNote, PRTarget: u.Target,
 			Risk: u.Risk, RiskWhy: riskWhy(u.Risk, u.RiskReasons), Trouble: u.Trouble,
@@ -461,11 +462,25 @@ func calendarMonths(items []UpdateItem, more []CalendarItem, now time.Time) []Ca
 	return out
 }
 
+// likelyShown is how many vulnerabilities likely to be exploited a row names; the rest are counted.
+const likelyShown = 2
+
+// likelyMoreHref lists a row's vulnerabilities likely to be exploited, past the ones it names.
+func likelyMoreHref(it UpdateItem) string {
+	return "/security/vulns?exploitable=1&q=" + url.QueryEscape(it.Service)
+}
+
+// likelyMoreTitle names the ones a row does not show.
+func likelyMoreTitle(it UpdateItem) string {
+	return "Also likely to be exploited: " + strings.Join(it.Likely[min(likelyShown, len(it.Likely)):], ", ")
+}
+
 // updateSearch is what the filter matches a row by: what it shows, its kinds (type:lambda) and what it is.
 func updateSearch(it UpdateItem) string {
 	parts := []string{it.Service, it.App, it.Owner, it.Env, it.On, it.Running, it.Target, it.Remedy, it.Jump, it.LevelLabel, it.What, kindTokens(it.Kinds)}
 	parts = append(parts, it.Where...)
 	parts = append(parts, it.Exploited...)
+	parts = append(parts, it.Likely...)
 	for _, sv := range it.Servers {
 		parts = append(parts, sv.Name)
 	}

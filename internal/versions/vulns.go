@@ -154,6 +154,12 @@ func (c *Checker) CheckVulnerabilities(ctx context.Context, sc store.Scope) erro
 	if err := c.refreshKEV(ctx); err != nil && ctx.Err() == nil {
 		c.log.WarnContext(ctx, "known exploited vulnerabilities not refreshed", "err", err)
 	}
+	// The scores last, once this run has read its advisories: a CVE found now is scored now, not at the next run.
+	defer func() {
+		if err := c.refreshEPSS(ctx); err != nil && ctx.Err() == nil {
+			c.log.WarnContext(ctx, "exploit prediction scores not refreshed", "err", err)
+		}
+	}()
 	reader, ok := c.tags.(SBOMReader)
 	if c.osv == nil || !ok {
 		return nil
@@ -573,9 +579,16 @@ type VulnFinding struct {
 	Affected []Affected
 	// Exploited is set when CISA lists the CVE as exploited in the wild.
 	Exploited *store.Exploited
-	Fixable   bool      // a fixed version exists for at least one affected package
-	Since     time.Time // since when it has run: the earliest of its affected images
+	// EPSS is FIRST's prediction that the CVE is exploited in the next 30 days, when it has one (the highest of the
+	// CVEs the advisories name).
+	EPSS    *store.EPSS
+	Fixable bool      // a fixed version exists for at least one affected package
+	Since   time.Time // since when it has run: the earliest of its affected images
 }
+
+// Likely reports whether the vulnerability is likely to be exploited soon: FIRST's prediction is at least
+// LikelyEPSS. One CISA already lists as exploited is more than likely: see Exploited.
+func (f VulnFinding) Likely() bool { return f.EPSS != nil && f.EPSS.Score >= LikelyEPSS }
 
 // NoFix reports whether the vulnerability is exploited in the wild and no affected package has a fixed version:
 // something other than an upgrade has to keep it from being used, a mitigation.
@@ -667,6 +680,7 @@ type VulnReport struct {
 	Unasked     int // packages OSV has not answered for yet
 	Pending     int // advisories whose record (and so their CVE) is not read yet: an answer may be incomplete
 	Exploited   int // findings CISA lists as exploited in the wild
+	Likely      int // findings not (yet) listed as exploited that FIRST predicts likely to be: EPSS at least LikelyEPSS
 	Fixable     int // findings with a fixed version for an affected package
 	PastDue     int // exploited findings still running after CISA's due date
 	// NotAffected are the vulnerabilities left out of Findings for a service: people said they do not affect it,
@@ -852,6 +866,10 @@ func loadVulnReport(ctx context.Context, st *store.Store, sc store.Scope, envID 
 	if err != nil {
 		return r, err
 	}
+	epss, err := st.EPSSScores(ctx)
+	if err != nil {
+		return r, err
+	}
 	rebuilds, err := rebuildBases(ctx, st, images, evidence, sboms, records)
 	if err != nil {
 		return r, err
@@ -1021,6 +1039,11 @@ func loadVulnReport(ctx context.Context, st *store.Store, sc store.Scope, envID 
 				break
 			}
 		}
+		for _, c := range append([]string{f.Key}, f.Aliases...) {
+			if e, ok := epss[c]; ok && (f.EPSS == nil || e.Score > f.EPSS.Score) {
+				f.EPSS = &e
+			}
+		}
 		for i := range f.Affected {
 			a := &f.Affected[i]
 			for j := range mitigations {
@@ -1036,6 +1059,8 @@ func loadVulnReport(ctx context.Context, st *store.Store, sc store.Scope, envID 
 		}
 		if f.Exploited != nil {
 			r.Exploited++
+		} else if f.Likely() {
+			r.Likely++
 		}
 		if f.PastDue(time.Now()) {
 			r.PastDue++
@@ -1049,6 +1074,9 @@ func loadVulnReport(ctx context.Context, st *store.Store, sc store.Scope, envID 
 		a, b := r.Findings[i], r.Findings[j]
 		if (a.Exploited != nil) != (b.Exploited != nil) {
 			return a.Exploited != nil
+		}
+		if a.Likely() != b.Likely() { // then what FIRST predicts is exploited next
+			return a.Likely()
 		}
 		if a.IsExposed() != b.IsExposed() { // reachable from outside first
 			return a.IsExposed()

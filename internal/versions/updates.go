@@ -54,6 +54,9 @@ type Update struct {
 	// Critical counts its other critical ones. Both come from the image's SBOM, when Goliash could read it.
 	Exploited []string
 	Critical  int
+	// Likely lists the vulnerabilities in the running image FIRST predicts likely to be exploited in the next 30
+	// days (EPSS at least LikelyEPSS) that CISA does not list yet: the upgrade counts as a security fix for them.
+	Likely []string
 	// Exposed is how the running version can be reached from outside its cluster or host, if it can: within an
 	// urgency level, exposed updates come first.
 	Exposed []string
@@ -232,6 +235,7 @@ func sortUpdates(out []Update) {
 func WithVulnerabilities(us []Update, r VulnReport) []Update {
 	type key struct{ svc, app, env string }
 	exploited, critical, since := map[key][]string{}, map[key]int{}, map[key]time.Time{}
+	likely := map[key][]string{}
 	hostFixes := map[key][]HostFix{}
 	for _, f := range r.Findings {
 		if f.Exploited != nil {
@@ -265,6 +269,11 @@ func WithVulnerabilities(us []Update, r VulnReport) []Update {
 				if s, ok := since[k]; !known.IsZero() && (!ok || known.Before(s)) {
 					since[k] = known
 				}
+			case f.Likely() && first:
+				likely[k] = append(likely[k], f.Key)
+				if strings.EqualFold(f.Severity, "CRITICAL") {
+					critical[k]++
+				}
 			case strings.EqualFold(f.Severity, "CRITICAL") && first:
 				critical[k]++
 			}
@@ -274,6 +283,8 @@ func WithVulnerabilities(us []Update, r VulnReport) []Update {
 		k := key{us[i].Service.ID, us[i].App, us[i].Environment.ID}
 		us[i].Exploited, us[i].Critical, us[i].ExploitedSince = exploited[k], critical[k], since[k]
 		sort.Strings(us[i].Exploited)
+		us[i].Likely = likely[k]
+		sort.Strings(us[i].Likely)
 		us[i].HostFixes = hostFixes[k]
 		sort.Slice(us[i].HostFixes, func(a, b int) bool {
 			x, y := us[i].HostFixes[a], us[i].HostFixes[b]
@@ -417,7 +428,7 @@ func urgency(u Update) int {
 	switch {
 	case len(u.Exploited) > 0:
 		return UrgencyExploited
-	case u.SecurityFix != "":
+	case u.SecurityFix != "" || len(u.Likely) > 0:
 		return UrgencySecurity
 	case u.EOL != "" && u.EOLPassed:
 		return UrgencyEOLPassed

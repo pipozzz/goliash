@@ -78,6 +78,9 @@ type Checker struct {
 	owners      OwnerSources // CODEOWNERS and Backstage, when set up
 	osv         *OSV
 	kev         *KEV
+	epss        *EPSS
+	epssAsked   map[string]time.Time // CVEs asked FIRST about and when, including those it has no score for yet
+	epssMu      sync.Mutex           // one refresh at a time; it guards epssAsked
 	// debianTracker is where Debian's security tracker data is read; debianTried, when it was last tried.
 	debianTracker string
 	debianTried   time.Time

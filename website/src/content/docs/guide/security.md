@@ -226,12 +226,22 @@ vulnerability of the running images:
 
 **What to patch first.** Vulnerabilities in CISA's catalog of
 [known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (KEV) come first,
-marked *exploited* with CISA's due date and *ransomware* when CISA knows of ransomware using them; *Only exploited
-in the wild* shows just those. Each affected package says what fixes it: the version (the lowest above the running
+marked *exploited* with CISA's due date and *ransomware* when CISA knows of ransomware using them; *Only
+exploitable* shows just those and the ones likely to be exploited (below). Each affected package says what fixes it: the version (the lowest above the running
 one, from OSV); else a newer release of its distribution
 ([Fixed in a newer release](#fixed-in-a-newer-release-of-the-distribution)); else the version upstream fixed it in,
 with the newest release to run ([Upstream fixes](#upstream-fixes)); and only when none of these, *no fix yet*.
 What does not apply is left out, with its reason ([Not affected](#not-affected)). The catalog is read once a day; `GOLIASH_KEV_URL` names a mirror or turns it off.
+
+**Likely to be exploited.** CISA lists a vulnerability once it is exploited; most CVEs never are. FIRST's
+[Exploit Prediction Scoring System](https://www.first.org/epss/) (EPSS) estimates, for every CVE, the probability it
+is exploited in the next 30 days. Goliash reads it once a day for the CVEs it has found (only CVE IDs are sent, a
+hundred at a time) and shows it from 1% up (*EPSS 94%*). From 10%, a vulnerability counts as **likely to be
+exploited**: it comes right after those exploited in the wild, whatever its severity, so a moderate one that is
+being weaponised goes before a critical one nobody attacks. **Exploitable**, the first tile on Security, counts
+both in production; *Only exploitable* on the list keeps just those, and the CSV has an `epss` column. On
+[Updates](/guide/versions/#updates) and [Today](/guide/today/), an upgrade whose running image has one counts as a
+security fix (*likely exploited CVE-…*). `GOLIASH_EPSS_URL` names a mirror of FIRST's API or turns it off.
 
 **How long it has run.** Each vulnerability says how long it has been running (*running for 23 days*: since the
 first affected image started), and an exploited one still running after the date CISA set for fixing it

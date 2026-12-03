@@ -9,7 +9,7 @@ Delivery and Security to find it.
 | Part | What is on it |
 |---|---|
 | **Rollouts that do not finish** | What is broken now: a rollout stuck half way, a service running none of its replicas |
-| **Upgrade first** | Upgrades that cannot wait, most urgent first and production first: a vulnerability exploited in the wild (CISA KEV), a release that fixes vulnerabilities, a release cycle past its end of life, and anything past your [remediation deadline](/guide/security/). At most eight; the rest are a click away |
+| **Upgrade first** | Upgrades that cannot wait, most urgent first and production first: a vulnerability exploited in the wild (CISA KEV) or likely to be soon (FIRST's EPSS), a release that fixes vulnerabilities, a release cycle past its end of life, and anything past your [remediation deadline](/guide/security/). At most eight; the rest are a click away |
 | **Since yesterday** | What changed: new security releases for what runs, vulnerabilities newly listed as exploited, fixes merged and not deployed |
 
 Each upgrade has the same actions as on Updates: **Open PR** when Argo CD, Flux or `goliash.git.*` labels say where
