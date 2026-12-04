@@ -24,6 +24,11 @@ than from tickets or pipelines:
 - **Where are we blind?** Targets that stopped reporting, targets that report no digests, and services whose newest
   release is unknown, so their exposure cannot be measured.
 
+Under the tiles the page is in four tabs, each with what in it wants attention: **Now** (since yesterday, exposure,
+unsupported bases, vulnerabilities), **Patching** (time to patch, teams, trend, watches, deadlines, accepted risks),
+**Supply chain** (SBOMs, licenses, evidence) and **Coverage** (blind spots). A tile or a link to a section opens its
+tab, the tab last open comes back, and typing in the filter or printing shows every tab.
+
 The tiles are filters: *Behind for 30+ days*, *Past end of life* and *Accepted risk* show only those exposures
 (*Show all* lifts it, and it stays when you switch between production and every environment), *Blind spots* jumps to
 its section. Where a GitOps application deploys an exposed service, **Open PR** proposes the fix next to it.

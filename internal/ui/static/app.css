@@ -1525,6 +1525,12 @@ html.goli-done .goli-bell { animation: goli-ring 0.45s ease-in-out 3; }
 .page-nav a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .page-nav a small { color: var(--muted); font-size: 12px; }
 .page-nav a.warn small { color: var(--bad); font-weight: 600; }
+/* Tabs of a long page (app.js tabsInit): the open one is filled; a filter typed or printing shows every tab. */
+.page-nav.tabs a.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.page-nav.tabs a.on small { font-weight: 400; }
+body.tabbed .off-tab { display: none; }
+body.tabbed.tabs-all .off-tab { display: block; }
+@media print { body.tabbed .off-tab { display: block; } }
 main section[id] { scroll-margin-top: 72px; }
 @media (max-width: 720px) {
   .patch-chart { gap: 6px; }

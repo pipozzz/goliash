@@ -36,7 +36,6 @@ templ SecurityPage(v SecurityView) {
 				</p>
 			</div>
 		}
-		@securityNav(v)
 		@sinceYesterday(v)
 		<div class="tiles">
 			if v.Vulns.WithSBOM > 0 {
@@ -72,6 +71,7 @@ templ SecurityPage(v SecurityView) {
 				<small>stale targets, targets without digests, services without a known upstream</small>
 			</a>
 		</div>
+		@securityNav(v)
 		if len(v.PatchMonths) > 0 {
 			@patchChart(v)
 		}
@@ -822,13 +822,15 @@ templ teamsPanel(v SecurityView) {
 }
 
 // securityNav jumps to the page's sections, each with what stands out in it.
+// securityNav is the Security page's tabs. Without scripts they are links to each tab's first section, and the page
+// shows every section.
 templ securityNav(v SecurityView) {
-	<nav class="page-nav noprint" aria-label="On this page">
-		for _, l := range securityLinks(v) {
-			<a href={ templ.URL("#" + l.ID) } class={ templ.KV("warn", l.Warn) }>
-				{ l.Label }
-				if l.Note != "" {
-					<small>{ l.Note }</small>
+	<nav class="page-nav tabs noprint" aria-label="Security" data-tabs>
+		for _, t := range securityTabs(v) {
+			<a href={ templ.URL("#" + t.Sections[0]) } class={ templ.KV("warn", t.Warn) } data-tab={ t.ID } data-sections={ strings.Join(t.Sections, " ") }>
+				{ t.Label }
+				if t.Note != "" {
+					<small>{ t.Note }</small>
 				}
 			</a>
 		}

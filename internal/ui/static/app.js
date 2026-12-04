@@ -1881,6 +1881,57 @@
     if (el && el.tagName === "DETAILS") { el.open = true; el.scrollIntoView({ block: "start" }); }
   }
   window.addEventListener("hashchange", openFromHash);
+  // Tabs of a long page (nav[data-tabs]): each link shows its sections (data-sections) and hides the others'.
+  // A link to a section opens its tab; the tab last open on the page comes back; a filter typed shows every tab.
+  function tabsNav() { return document.querySelector("nav[data-tabs]"); }
+  function tabLinks(nav) { return Array.prototype.slice.call(nav.querySelectorAll("a[data-tab]")); }
+  function tabShow(nav, a, section) {
+    tabLinks(nav).forEach(function (t) {
+      const on = t === a;
+      t.classList.toggle("on", on);
+      t.setAttribute("aria-current", on ? "true" : "false");
+      t.getAttribute("data-sections").split(" ").forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("off-tab", !on);
+      });
+    });
+    try { sessionStorage.setItem("tab:" + location.pathname, a.getAttribute("data-tab")); } catch (e) { /* private mode */ }
+    const el = section && document.getElementById(section);
+    if (el) el.scrollIntoView({ block: "start" });
+  }
+  function tabFromHash(nav) {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id) return false;
+    const a = tabLinks(nav).find(function (t) {
+      return "tab-" + t.getAttribute("data-tab") === id || t.getAttribute("data-sections").split(" ").indexOf(id) >= 0;
+    });
+    if (!a) return false;
+    tabShow(nav, a, id.indexOf("tab-") === 0 ? "" : id);
+    return true;
+  }
+  function tabsInit() {
+    const nav = tabsNav();
+    if (!nav) return;
+    document.body.classList.add("tabbed");
+    if (tabFromHash(nav)) return;
+    let saved = null;
+    try { saved = sessionStorage.getItem("tab:" + location.pathname); } catch (e) { /* private mode */ }
+    const links = tabLinks(nav);
+    tabShow(nav, links.find(function (t) { return t.getAttribute("data-tab") === saved; }) || links[0]);
+  }
+  document.addEventListener("click", function (e) {
+    const a = e.target.closest && e.target.closest("nav[data-tabs] a[data-tab]");
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    history.replaceState(history.state, "", "#tab-" + a.getAttribute("data-tab"));
+    tabShow(a.closest("nav"), a);
+  });
+  window.addEventListener("hashchange", function () { const nav = tabsNav(); if (nav) tabFromHash(nav); });
+  document.addEventListener("input", function (e) {
+    if (e.target.matches && e.target.matches("input[data-filter]") && tabsNav()) {
+      document.body.classList.toggle("tabs-all", e.target.value.trim() !== "");
+    }
+  });
   // The top navigation scrolls sideways when it does not fit (phones, tablets): the
   // current page is scrolled into view, and a fade at the edge says there is more.
   function navFit() {
@@ -1931,6 +1982,7 @@
     showLive();
     cardTables();
     navFit();
+    tabsInit();
     document.querySelectorAll("input[data-filter][data-filter-url]").forEach(function (i) {
       const w = new URLSearchParams(window.location.search).get("q");
       if (w) { i.value = w; filterCards(i); }
