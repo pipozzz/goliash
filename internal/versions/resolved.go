@@ -43,11 +43,25 @@ func (r Resolution) Closed() int { return len(r.Fixed) + len(r.Removed) }
 // vulnerabilities are known, newest first. Only main containers count, and deploys that changed nothing are left
 // out.
 func Resolutions(ctx context.Context, st *store.Store, sc store.Scope, since time.Time) ([]Resolution, error) {
+	return resolutions(ctx, st, sc, "", since)
+}
+
+// ServiceResolutions are Resolutions of one service: its page reads only its own removed instances and packages.
+func ServiceResolutions(ctx context.Context, st *store.Store, sc store.Scope, serviceID string, since time.Time) ([]Resolution, error) {
+	return resolutions(ctx, st, sc, serviceID, since)
+}
+
+func resolutions(ctx context.Context, st *store.Store, sc store.Scope, serviceID string, since time.Time) ([]Resolution, error) {
 	active, err := st.ListActiveInstances(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
-	removed, err := st.ListRemovedInstances(ctx, sc, since)
+	var removed []store.Instance
+	if serviceID == "" {
+		removed, err = st.ListRemovedInstances(ctx, sc, since)
+	} else {
+		removed, err = st.ListServiceRemovedInstances(ctx, sc, serviceID, since)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -55,6 +69,9 @@ func Resolutions(ctx context.Context, st *store.Store, sc store.Scope, since tim
 	type image struct{ key, name string }
 	now := map[place][]image{}
 	for _, in := range active {
+		if serviceID != "" && in.ServiceID != serviceID {
+			continue
+		}
 		if k := in.PackagesKey(ParseImage(in.Image).Repo()); in.IsMain && in.ServiceID != "" && k != "" {
 			now[place{in.ServiceID, in.EnvironmentID}] = append(now[place{in.ServiceID, in.EnvironmentID}], image{k, in.Image})
 		}

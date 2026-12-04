@@ -113,6 +113,19 @@ func (s *Store) ListRemovedInstances(ctx context.Context, sc Scope, since time.T
 		ORDER BY removed_at`, sc.OrgID, sc.WorkspaceID, since.UTC())
 }
 
+// ListServiceInstances returns every instance of a service ever seen, present or removed: one query, where a page
+// about one service would otherwise read every instance of every target it runs on.
+func (s *Store) ListServiceInstances(ctx context.Context, sc Scope, serviceID string) ([]Instance, error) {
+	return s.listInstances(ctx, `WHERE org_id = ? AND workspace_id = ? AND service_id = ? ORDER BY workload_name, container_name, first_seen_at`,
+		sc.OrgID, sc.WorkspaceID, serviceID)
+}
+
+// ListServiceRemovedInstances returns a service's instances removed since since, oldest removal first.
+func (s *Store) ListServiceRemovedInstances(ctx context.Context, sc Scope, serviceID string, since time.Time) ([]Instance, error) {
+	return s.listInstances(ctx, `WHERE org_id = ? AND workspace_id = ? AND service_id = ? AND removed_at IS NOT NULL AND removed_at >= ?
+		ORDER BY removed_at`, sc.OrgID, sc.WorkspaceID, serviceID, since.UTC())
+}
+
 // ListActiveInstances returns the instances present in each target's latest snapshot.
 func (s *Store) listActiveInstances(ctx context.Context, sc Scope) ([]Instance, error) {
 	return s.listInstances(ctx, `WHERE org_id = ? AND workspace_id = ? AND removed_at IS NULL ORDER BY workload_name, container_name`,

@@ -1049,7 +1049,7 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, p auth.Principa
 				names[t.ID] = t.Name
 			}
 			deploys = s.withRunningInstances(ctx, p.Scope, svc.ID, deploys)
-			v.Versions = versionTimeline(deploys, envs, names, s.instanceParts(ctx, p.Scope, deploys), time.Now(), 30*24*time.Hour)
+			v.Versions = versionTimeline(deploys, envs, names, s.instanceParts(ctx, p.Scope, svc.ID, deploys), time.Now(), 30*24*time.Hour)
 			if running, err := s.runningInstances(ctx, p.Scope, svc.ID); err == nil {
 				v.Versions.SetRunning(running)
 			}
@@ -3287,18 +3287,23 @@ func driftVersion(b DriftBadge, running []versions.RunningVersion) int {
 
 // instanceParts names the application, or else the workload, of each instance the events are about, so the
 // versions chart can tell apart what one target runs for several applications at once.
-func (s *Server) instanceParts(ctx context.Context, sc store.Scope, events []store.Event) map[string]string {
-	seen := map[string]bool{}
+func (s *Server) instanceParts(ctx context.Context, sc store.Scope, serviceID string, events []store.Event) map[string]string {
 	parts := map[string]string{}
+	all, err := s.store.ListServiceInstances(ctx, sc, serviceID)
+	if err != nil {
+		return parts
+	}
+	byTarget := map[string][]store.Instance{}
+	for _, in := range all {
+		byTarget[in.TargetID] = append(byTarget[in.TargetID], in)
+	}
+	seen := map[string]bool{}
 	for _, ev := range events {
 		if ev.TargetID == "" || seen[ev.TargetID] {
 			continue
 		}
 		seen[ev.TargetID] = true
-		insts, err := s.store.ListTargetInstances(ctx, sc, ev.TargetID)
-		if err != nil {
-			continue
-		}
+		insts := byTarget[ev.TargetID]
 		// An application the service runs as several workloads on the target (two ECS services) is told apart by
 		// workload: one lane each, not one lane that seems to switch between their versions.
 		workloads := map[[2]string]map[string]bool{}
@@ -3714,12 +3719,8 @@ func (s *Server) serviceSecurity(ctx context.Context, sc store.Scope, svc store.
 	if len(out.Images) == 0 {
 		return out, nil
 	}
-	if res, err := versions.Resolutions(ctx, s.store, sc, time.Now().AddDate(0, 0, -resolvedDays)); err == nil {
-		for _, r := range res {
-			if r.ServiceID == svc.ID {
-				out.Resolved = append(out.Resolved, r)
-			}
-		}
+	if res, err := versions.ServiceResolutions(ctx, s.store, sc, svc.ID, time.Now().AddDate(0, 0, -resolvedDays)); err == nil {
+		out.Resolved = res
 	}
 	rep, err := versions.LoadVulnReport(ctx, s.store, sc, "")
 	if err != nil {
