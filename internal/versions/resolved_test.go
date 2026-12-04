@@ -60,6 +60,14 @@ func TestResolutions(t *testing.T) {
 		t.Fatalf("resolution %+v", r)
 	}
 
+	// The service page asks for its own: the same, and nothing for another service.
+	if own, err := ServiceResolutions(ctx, l.st, l.sc, l.svc.ID, time.Now().Add(-time.Hour)); err != nil || len(own) != 1 || own[0].To != r.To {
+		t.Fatalf("own %+v %v", own, err)
+	}
+	if other, _ := ServiceResolutions(ctx, l.st, l.sc, "another", time.Now().Add(-time.Hour)); len(other) != 0 {
+		t.Fatalf("another service's %+v", other)
+	}
+
 	// Before OSV answers for the new image's version, gone is not verified.
 	_ = l.st.SetImageSBOM(ctx, l.sc, store.ImageSBOM{Repo: "example.com/web", Digest: "sha256:b", Purls: []string{"pkg:deb/debian/libbrotli1@1.0.9-2+deb12u2?os_version=12", zlib}, Source: "packages"})
 	rs, _ = Resolutions(ctx, l.st, l.sc, time.Now().Add(-time.Hour))
