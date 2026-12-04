@@ -204,6 +204,23 @@ and are left out.
 - **The versions MSK offers**, and end of support from endoflife.date (`amazon-msk`), work as for the others.
 - **Brokers with public access** make the cluster *exposed*.
 
+## Upgrading a managed service
+
+The page of a managed database, cache, cluster, domain or `.zip` function says what it is under its name
+(*PostgreSQL · RDS*, *Node.js runtime*) and, for each environment where it runs behind, the AWS CLI command that
+upgrades it to the version to move to, with its target's region:
+
+```sh
+aws rds modify-db-instance --db-instance-identifier orders --engine-version 17.4 --allow-major-version-upgrade --apply-immediately --region eu-central-1
+aws lambda update-function-configuration --function-name thumbnails --runtime nodejs22.x --region eu-central-1
+```
+
+It uses the service's name in Goliash; edit it when the resource is named otherwise. Drop `--apply-immediately` to
+wait for the maintenance window, and read the engine's upgrade notes first: a major version can change behaviour.
+The same goes for Aurora (`modify-db-cluster`), ElastiCache (`modify-replication-group`), EKS
+(`update-cluster-version`, one minor version at a time), OpenSearch (`upgrade-domain`) and MSK
+(`update-cluster-kafka-version`, with the cluster's ARN and current version to fill in).
+
 ## Leaving things out
 
 - `goliash.ignore=true` as a tag on an ECS service, Lambda function, RDS database, ElastiCache cache, EKS cluster,
