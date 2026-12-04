@@ -244,6 +244,16 @@ filter hides are left out. **Copy as checklist** copies the upgrades shown, for 
 **Download CSV** gives the same upgrades as a spreadsheet (service, environment, running, target, urgency, end of
 life, exploited CVEs, security fixes, breaking changes, watches, deadline, release notes), the filter's words included.
 
+**List** and **Calendar** at the top switch the view. The calendar puts the upgrades with a date (an end of life or a
+[remediation deadline](../security/#remediation-deadlines)) in date order, month by month, overdue first, with the
+same filter: what ends when, to plan the quarter. The kind buttons, as on the matrix (Kubernetes workloads, containers, functions,
+databases, caches, clusters, hosts), keep one kind, and a managed service or function says what it is
+under its name (*PostgreSQL · RDS*, *Node.js runtime*). In this filter, as in every filter box, a word with a dash
+leaves out what has it: `-pr-` hides preview copies, `postgres -staging` the staging ones.
+The same upgrade of the same image in one environment (twenty preview copies moving to the same version, say) folds
+into its first line with *+19 more like this*; a click unfolds them, and **Copy as checklist** and the bulk pull
+requests still take every one.
+
 The same list is `GET /api/v1/updates` and the MCP tool `updates`, for an assistant to plan with. A notification rule
 with the upgrade plan sends it every week; see [Upgrade plan](/guide/notifications/#upgrade-plan).
 

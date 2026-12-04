@@ -117,6 +117,19 @@ with commands to start the agent on a Docker host, Kubernetes, Nomad or as a bin
 
 `goliash agent list` prints every agent with its status, version and last contact.
 
+The page's filter (`/` jumps to it) finds agents by name, status, version, host, what they collect and where they
+run, and targets by name, platform, environment and where they run; `outdated` lists the agents older than the
+server, which **Settings → Status** also warns about after an upgrade.
+
+An agent with AWS shows under **What it watches** the identity it found (the EC2 instance and its role, or why it
+has none, such as an instance metadata hop limit of 1) and each AWS service on its own: watching, not allowed with
+the IAM actions to add and a link to **Add AWS**, or not set up.
+
+An enrollment code's environment can be changed on its command page or the agents page: what its agents find lands
+there from then on, and what they already added moves along. Enrolling an installation again with another code, to put it in another
+environment, takes over its agent instead of adding a second one with the same targets. An environment nothing
+reports for any more can be deleted with its targets.
+
 ## Database
 
 SQLite is the default and suits most installations: one file. For PostgreSQL, set `GOLIASH_DATABASE_URL` to a

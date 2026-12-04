@@ -170,6 +170,9 @@ team's name merges the two), and the × beside a service takes it out of its tea
 **Settings → Teams** lists every team with its applications and services, renames a team on all its services, and
 lists services **without a team** to give them one in a few clicks.
 
+On the matrix, members can tick services (**Tick all shown** follows the filter) and **Set team** for all of them at
+once; an empty team takes them out of theirs. Ticks survive the matrix's live refreshes.
+
 ```sh
 goliash team rename -from team-shop -to commerce
 ```

@@ -174,6 +174,8 @@ plan opens **Updates**, an alert about one service opens that service, the rest 
 - Installed as an app (**Install** in Chrome or Edge, **Add to Home Screen** on iPhone), the app icon carries the
   same count, and a web push updates it even with Goliash closed.
 - The count updates live while a page is open; **Send plan now** shows up there too.
+- **Notify me on this device** at the end of the bell's list joins this browser to the workspace's [browser
+  notifications](#web-push) in one click; **Stop on this device** takes it off again.
 - With [Goli](/guide/goli/) on, an alert or an upgrade plan has **Ask Goli**: Goli opens with a question about it ready
   to send (what the alert means and what to do first, or which upgrades come first). Nothing is asked until you
   press **Ask**.
