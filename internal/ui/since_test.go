@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -79,16 +80,26 @@ func TestSBOMHelper(t *testing.T) {
 	}
 }
 
-// The Security page opens with links to its sections; the default alerts rule is marked as such.
+// The Security page's sections are in tabs, each listing its sections; the default alerts rule is marked as such.
 func TestSecurityNavAndDefaultRule(t *testing.T) {
 	e := newUIEnv(t)
 	ctx := context.Background()
 	m := e.as(store.RoleAdmin) // admins see the deadlines settings
 	_, page := get(t, m, e.srv.URL+"/security", nil)
-	for _, want := range []string{`<nav class="page-nav noprint" aria-label="On this page">`, `href="#exposure"`, `href="#vulnerabilities"`, `href="#deadlines"`, `id="vulnerabilities"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("Security page misses %q", want)
+	if !strings.Contains(page, `<nav class="page-nav tabs noprint" aria-label="Security" data-tabs>`) || !strings.Contains(page, `id="vulnerabilities"`) {
+		t.Error("Security page has no tabs")
+	}
+	tabs := map[string]string{}
+	for _, m := range regexp.MustCompile(`data-tab="([a-z]+)" data-sections="([^"]+)"`).FindAllStringSubmatch(page, -1) {
+		tabs[m[1]] = " " + m[2] + " "
+	}
+	for tab, section := range map[string]string{"now": "exposure", "patching": "deadlines", "supply": "supply-chain", "coverage": "blind-spots"} {
+		if !strings.Contains(tabs[tab], " "+section+" ") {
+			t.Errorf("tab %s lacks %s: %q", tab, section, tabs[tab])
 		}
+	}
+	if !strings.Contains(tabs["now"], " vulnerabilities ") {
+		t.Errorf("Now lacks the vulnerabilities: %q", tabs["now"])
 	}
 	if i, j := strings.Index(page, `id="exposure"`), strings.Index(page, `id="deadlines"`); i < 0 || j < i {
 		t.Error("the deadlines settings come before the exposure")

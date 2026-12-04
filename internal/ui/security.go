@@ -1091,10 +1091,10 @@ func securityLinks(v SecurityView) []sectionLink {
 		out = append(out, sectionLink{ID: "trend", Label: "Trend"})
 	}
 	if len(v.Bases) > 0 {
-		out = append(out, sectionLink{ID: "bases", Label: "Unsupported bases", Note: itoa(len(v.Bases)), Warn: true})
+		out = append(out, sectionLink{ID: "bases", Label: "Unsupported bases", Note: plural(len(v.Bases), "unsupported base", "unsupported bases"), Warn: true})
 	}
 	if len(v.Vulns.Blind) > 0 {
-		out = append(out, sectionLink{ID: "sbom", Label: "Without an SBOM", Note: itoa(len(v.Vulns.Blind))})
+		out = append(out, sectionLink{ID: "sbom", Label: "Without an SBOM", Note: plural(len(v.Vulns.Blind), "image without an SBOM", "images without an SBOM")})
 	}
 	if fs := noFix(v.Vulns); len(fs) > 0 {
 		l := sectionLink{ID: "no-fix", Label: "No fix yet"}
@@ -1135,6 +1135,64 @@ func securityLinks(v SecurityView) []sectionLink {
 			k.Note, k.Warn = itoa(n)+" to approve", true
 		}
 		out = append(out, k)
+	}
+	return out
+}
+
+// securityTab is one tab of the Security page: the sections it shows, and what in them wants attention.
+type securityTab struct {
+	ID, Label, Note string
+	Warn            bool
+	Sections        []string
+}
+
+// securityTabOf is the tab each section of the Security page goes in; the supply-chain panel is not in the links.
+var securityTabOf = map[string]string{
+	"since-yesterday": "now", "no-fix": "now", "vulnerabilities": "now", "exposure": "now", "bases": "now",
+	"time-to-patch": "patching", "teams": "patching", "trend": "patching", "deadlines": "patching", "watches": "patching",
+	"risks": "patching",
+	"sbom":  "supply", "licenses": "supply", "evidence": "supply", "supply-chain": "supply",
+	"blind-spots": "coverage",
+}
+
+// securityTabs groups the Security page's sections into tabs, in order, each with the notes of its sections that
+// want attention. A tab without a section is left out.
+func securityTabs(v SecurityView) []securityTab {
+	tabs := []securityTab{
+		{ID: "now", Label: "Now"},
+		{ID: "patching", Label: "Patching"},
+		{ID: "supply", Label: "Supply chain"},
+		{ID: "coverage", Label: "Coverage"},
+	}
+	at := map[string]int{}
+	for i, t := range tabs {
+		at[t.ID] = i
+	}
+	var notes [4][]string
+	links := append(securityLinks(v), sectionLink{ID: "supply-chain"}) // always shown, beside the blind spots
+	for _, l := range links {
+		i, ok := at[securityTabOf[l.ID]]
+		if !ok {
+			continue
+		}
+		tabs[i].Sections = append(tabs[i].Sections, l.ID)
+		if l.Warn {
+			tabs[i].Warn = true
+			if l.Note != "" {
+				notes[i] = append(notes[i], l.Note)
+			}
+		}
+	}
+	out := tabs[:0]
+	for i, t := range tabs {
+		if len(t.Sections) == 0 {
+			continue
+		}
+		if len(notes[i]) > 2 {
+			notes[i] = notes[i][:2]
+		}
+		t.Note = strings.Join(notes[i], ", ")
+		out = append(out, t)
 	}
 	return out
 }
