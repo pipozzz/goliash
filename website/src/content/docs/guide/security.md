@@ -79,6 +79,22 @@ A service's criticality comes from, first to last:
 Where several workloads or applications disagree, the most critical counts, so a deadline is never looser than
 someone asked for. Updates marks a *critical service* or *high service* next to its deadline.
 
+### Deadlines for any newer release
+
+Security is not the only reason to stay current. The **Patch**, **Minor** and **Major** columns give an upgrade a
+deadline by how far it jumps, counted from when the first release of that jump came out (published, else found by
+Goliash). Running 1.4.2 with 1.4.3 out since 1 March and 1.5.0 since 20 March, *patch: 14 days* and *minor: 60
+days* make it due on 15 March. Only releases the service's [version policy](../versions/#version-policy) accepts
+count, and per level as above: *critical* services can take patches within a week while *low* ones have none.
+
+### Minimum release age
+
+**Minimum release age** (none, 1, 3, 7, 14 or 30 days) holds back releases that are too new: a broken release is
+usually pulled or fixed within days, and a compromised one found. An upgrade whose target came out more recently
+says *waits until 12 Mar* on Updates, has no deadline, and its [automatic pull request](../argocd/#automatic-pull-requests) waits too. An
+exploited or likely exploited vulnerability, a release that fixes vulnerabilities and an end of life do not wait.
+`GET /api/v1/updates` has `criticality` and `waits_until`.
+
 The `deadline` notification announces each upgrade
 three days before its deadline and again the day it passes, once each (*postgres @ prod: the remediation deadline
 for the end of life passed on 23 Oct; 13.4 runs, 13.16 fixes it*); a rule filtered by owner sends a team its own:

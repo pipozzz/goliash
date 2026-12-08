@@ -18,6 +18,14 @@ type Remediation struct {
 	Exploited int `json:"exploited,omitempty"` // a vulnerability exploited in the wild runs (from CISA listing it)
 	Security  int `json:"security,omitempty"`  // a newer release fixes vulnerabilities (from its discovery)
 	EOL       int `json:"eol,omitempty"`       // the running release cycle reached its end of life (from that date)
+	// Patch, Minor and Major give an upgrade without a security reason a deadline too, by how far it jumps, counted
+	// from when the first release of that jump came out.
+	Patch int `json:"patch,omitempty"`
+	Minor int `json:"minor,omitempty"`
+	Major int `json:"major,omitempty"`
+	// MinAge is how many days a release must be out before it is proposed without a security reason: a younger
+	// target waits (no deadline, no automatic pull request). 0 proposes releases at once.
+	MinAge int `json:"min_age,omitempty"`
 	// Approval makes a member's accepted risk wait for an admin's approval, with a reason and an end.
 	Approval bool `json:"approval,omitempty"`
 	// Tiers holds the days of the other levels (CriticalityCritical, CriticalityHigh, CriticalityLow): a reason
@@ -30,14 +38,26 @@ type TierDays struct {
 	Exploited *int `json:"exploited,omitempty"`
 	Security  *int `json:"security,omitempty"`
 	EOL       *int `json:"eol,omitempty"`
+	Patch     *int `json:"patch,omitempty"`
+	Minor     *int `json:"minor,omitempty"`
+	Major     *int `json:"major,omitempty"`
+}
+
+func (t TierDays) any() bool {
+	return t.Exploited != nil || t.Security != nil || t.EOL != nil || t.Patch != nil || t.Minor != nil || t.Major != nil
 }
 
 // Days is a level's deadlines for each reason, in days; 0 sets none.
-type Days struct{ Exploited, Security, EOL int }
+type Days struct{ Exploited, Security, EOL, Patch, Minor, Major int }
+
+// Any reports whether any of the days sets a deadline.
+func (d Days) Any() bool {
+	return d.Exploited > 0 || d.Security > 0 || d.EOL > 0 || d.Patch > 0 || d.Minor > 0 || d.Major > 0
+}
 
 // For returns the deadlines of a service of the level ("" or unknown: normal).
 func (r Remediation) For(criticality string) Days {
-	d := Days{Exploited: r.Exploited, Security: r.Security, EOL: r.EOL}
+	d := Days{Exploited: r.Exploited, Security: r.Security, EOL: r.EOL, Patch: r.Patch, Minor: r.Minor, Major: r.Major}
 	if criticality == CriticalityNormal {
 		return d
 	}
@@ -51,13 +71,16 @@ func (r Remediation) For(criticality string) Days {
 		}
 		return *p
 	}
-	return Days{Exploited: pick(t.Exploited, d.Exploited), Security: pick(t.Security, d.Security), EOL: pick(t.EOL, d.EOL)}
+	return Days{
+		Exploited: pick(t.Exploited, d.Exploited), Security: pick(t.Security, d.Security), EOL: pick(t.EOL, d.EOL),
+		Patch: pick(t.Patch, d.Patch), Minor: pick(t.Minor, d.Minor), Major: pick(t.Major, d.Major),
+	}
 }
 
 // Tiered reports whether some level has deadlines of its own.
 func (r Remediation) Tiered() bool {
 	for _, t := range r.Tiers {
-		if t.Exploited != nil || t.Security != nil || t.EOL != nil {
+		if t.any() {
 			return true
 		}
 	}
@@ -91,7 +114,7 @@ func (r Remediation) Accept(a *Ack, role string, now time.Time) error {
 // Any reports whether any deadline is set.
 func (r Remediation) Any() bool {
 	for _, c := range Criticalities {
-		if d := r.For(c); d.Exploited > 0 || d.Security > 0 || d.EOL > 0 {
+		if r.For(c).Any() {
 			return true
 		}
 	}
@@ -114,7 +137,7 @@ func (s *Store) Remediation(ctx context.Context, sc Scope) (Remediation, error) 
 // SetRemediation replaces the workspace's remediation deadlines.
 func (s *Store) SetRemediation(ctx context.Context, sc Scope, r Remediation) error {
 	raw := ""
-	if r.Any() || r.Approval || r.Tiered() {
+	if r.Any() || r.Approval || r.Tiered() || r.MinAge > 0 {
 		b, err := json.Marshal(r)
 		if err != nil {
 			return err

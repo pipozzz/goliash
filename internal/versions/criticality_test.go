@@ -140,3 +140,58 @@ func TestLoadCriticality(t *testing.T) {
 		t.Fatalf("read back %+v", got)
 	}
 }
+
+// Any newer release can have a deadline by how far it jumps, from when the first release of that jump came out;
+// a release younger than the minimum age waits, with no deadline, unless something urgent asks for it.
+func TestJumpDeadlinesAndCooldown(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
+	o := Overview{ReleaseAt: map[string]map[string]time.Time{"svc": {
+		"1.4.2": day("2026-01-01"), "1.4.3": day("2026-03-01"), "1.5.0-rc.1": day("2026-02-01"), "1.5.0": day("2026-03-20"),
+		"1.5.0-alpine": day("2026-02-15"), "2.0.0": day("2026-03-25"), "not-a-version": day("2026-01-01"),
+	}}}
+	since := jumpSince(o, "svc", "1.4.2", "1.5.0")
+	if len(since) != 2 || !since[JumpPatch].Equal(day("2026-03-01")) || !since[JumpMinor].Equal(day("2026-03-20")) {
+		t.Fatalf("jump since %v", since)
+	}
+	if got := jumpSince(o, "svc", "1.4.2", "2.0.0")[JumpMajor]; !got.Equal(day("2026-03-25")) {
+		t.Fatalf("major since %v", got)
+	}
+	now := day("2026-03-26")
+	r := store.Remediation{Patch: 14, Minor: 60, Major: 90, MinAge: 3}
+	us := []Update{
+		{Running: "1.4.2", Target: "1.5.0", TargetAt: day("2026-03-20"), JumpSince: since},                                            // old enough
+		{Running: "1.4.2", Target: "2.0.0", TargetAt: day("2026-03-25"), JumpSince: map[Jump]time.Time{JumpMajor: day("2026-03-25")}}, // too young
+		{Running: "1.4.2", Target: "2.0.0", TargetAt: day("2026-03-25"), SecurityFix: "CVE-1", SecuritySince: day("2026-03-25")},      // a fix does not wait
+		{Running: "1.4.2", Target: "1.5.0"}, // no date: does not wait
+	}
+	us = WithDeadlines(WithCooldown(us, r.MinAge, now), r)
+	if !us[0].CoolsUntil.IsZero() || us[0].Due.Format(time.DateOnly) != "2026-03-15" || us[0].DueFor != "patch release" {
+		t.Errorf("old enough: waits %v, due %v for %q", us[0].CoolsUntil, us[0].Due, us[0].DueFor)
+	}
+	if us[1].CoolsUntil.Format(time.DateOnly) != "2026-03-28" || !us[1].Due.IsZero() {
+		t.Errorf("too young: waits %v, due %v", us[1].CoolsUntil, us[1].Due)
+	}
+	if !us[2].CoolsUntil.IsZero() {
+		t.Errorf("a security fix waited until %v", us[2].CoolsUntil)
+	}
+	if !us[3].CoolsUntil.IsZero() || !us[3].Due.IsZero() {
+		t.Errorf("no dates: %+v", us[3])
+	}
+	// A critical service may take patches sooner; a low one none.
+	seven, none := 7, 0
+	r.Tiers = map[string]store.TierDays{store.CriticalityCritical: {Patch: &seven}, store.CriticalityLow: {Patch: &none, Minor: &none}}
+	crit, low := us[0], us[0]
+	crit.Criticality, low.Criticality = store.CriticalityCritical, store.CriticalityLow
+	got := WithDeadlines([]Update{crit, low}, r)
+	if got[0].Due.Format(time.DateOnly) != "2026-03-08" || !got[1].Due.IsZero() {
+		t.Errorf("by level: critical %v, low %v", got[0].Due, got[1].Due)
+	}
+	// Automatic pull requests: the same age, and a release on the way that fixes vulnerabilities does not wait.
+	if UpgradeCools(o, "svc", "1.4.2", "2.0.0", 3, now).IsZero() || !UpgradeCools(o, "svc", "1.4.2", "1.5.0", 3, now).IsZero() {
+		t.Error("UpgradeCools by age")
+	}
+	o.ReleaseSecurity = map[string]string{"svc|2.0.0": "CVE-2"}
+	if !UpgradeCools(o, "svc", "1.4.2", "2.0.0", 3, now).IsZero() {
+		t.Error("a security release waited")
+	}
+}

@@ -70,6 +70,7 @@ func (s *Server) AutoPRs(ctx context.Context) (int, error) {
 			return opened, err
 		}
 		troubles, _ := versions.Troubles(ctx, s.store, sc, o, time.Now())
+		rem, _ := s.store.Remediation(ctx, sc)
 		for _, a := range apps {
 			if a.Blocked(time.Now()) { // Argo CD would not sync it now: the policy waits for the window
 				continue
@@ -95,6 +96,9 @@ func (s *Server) AutoPRs(ctx context.Context) (int, error) {
 			}
 			if !ok || !pol.AutoPR[a.Environment].AtLeast(running.JumpTo(next)) {
 				continue // a bigger jump than the policy opens by itself
+			}
+			if !versions.UpgradeCools(o, a.ServiceID, a.Tag, to, rem.MinAge, time.Now()).IsZero() {
+				continue // younger than the workspace's minimum release age: it waits, as Updates says
 			}
 			if _, done := s.pullFor(ctx, sc, a, to); done { // opened once: closed without merging is a no
 				continue

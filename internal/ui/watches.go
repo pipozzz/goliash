@@ -89,7 +89,10 @@ func (s *Server) deleteWatch(w http.ResponseWriter, r *http.Request, p auth.Prin
 }
 
 // deadlineDays are the remediation deadlines an admin may pick, in days; 0 sets none.
-var deadlineDays = []int{0, 3, 7, 14, 30, 60, 90, 180}
+var deadlineDays = []int{0, 3, 7, 14, 30, 60, 90, 180, 365}
+
+// minAgeDays are the minimum release ages an admin may pick, in days; 0 proposes releases at once.
+var minAgeDays = []int{0, 1, 3, 7, 14, 30}
 
 // setDeadlines sets the workspace's remediation deadlines.
 func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
@@ -101,10 +104,27 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 	exploited, ok1 := days("exploited")
 	security, ok2 := days("security")
 	eol, ok3 := days("eol")
-	if !ok1 || !ok2 || !ok3 {
+	// The jumps came later: a form without them keeps none.
+	optional := func(name string) (int, bool) {
+		if r.FormValue(name) == "" {
+			return 0, true
+		}
+		return days(name)
+	}
+	patch, ok4 := optional("patch")
+	minor, ok5 := optional("minor")
+	major, ok6 := optional("major")
+	minAge, err := strconv.Atoi(r.FormValue("min_age"))
+	if r.FormValue("min_age") == "" {
+		minAge, err = 0, nil
+	}
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || err != nil || !slices.Contains(minAgeDays, minAge) {
 		return back(w, r, page, "error", "Pick the days from the lists.")
 	}
-	rem := store.Remediation{Exploited: exploited, Security: security, EOL: eol, Approval: r.FormValue("approval") == "on"}
+	rem := store.Remediation{
+		Exploited: exploited, Security: security, EOL: eol, Patch: patch, Minor: minor, Major: major,
+		MinAge: minAge, Approval: r.FormValue("approval") == "on",
+	}
 	// The other levels: an empty choice takes a normal service's days.
 	tierDays := func(name string) (*int, bool) {
 		v := r.FormValue(name)
@@ -119,14 +139,17 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 			continue
 		}
 		var t store.TierDays
-		var ok1, ok2, ok3 bool
-		t.Exploited, ok1 = tierDays(level + "_exploited")
-		t.Security, ok2 = tierDays(level + "_security")
-		t.EOL, ok3 = tierDays(level + "_eol")
-		if !ok1 || !ok2 || !ok3 {
+		var oks [6]bool
+		t.Exploited, oks[0] = tierDays(level + "_exploited")
+		t.Security, oks[1] = tierDays(level + "_security")
+		t.EOL, oks[2] = tierDays(level + "_eol")
+		t.Patch, oks[3] = tierDays(level + "_patch")
+		t.Minor, oks[4] = tierDays(level + "_minor")
+		t.Major, oks[5] = tierDays(level + "_major")
+		if slices.Contains(oks[:], false) {
 			return back(w, r, page, "error", "Pick the days from the lists.")
 		}
-		if t.Exploited != nil || t.Security != nil || t.EOL != nil {
+		if t != (store.TierDays{}) {
 			if rem.Tiers == nil {
 				rem.Tiers = map[string]store.TierDays{}
 			}
@@ -136,9 +159,10 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 	if err := s.store.SetRemediation(r.Context(), p.Scope, rem); err != nil {
 		return err
 	}
-	s.audit(r.Context(), p, "workspace.deadlines", "exploited", strconv.Itoa(exploited), "security", strconv.Itoa(security), "eol", strconv.Itoa(eol), "approval", strconv.FormatBool(rem.Approval),
+	s.audit(r.Context(), p, "workspace.deadlines", "exploited", strconv.Itoa(exploited), "security", strconv.Itoa(security), "eol", strconv.Itoa(eol),
+		"patch", strconv.Itoa(patch), "minor", strconv.Itoa(minor), "major", strconv.Itoa(major), "min_age", strconv.Itoa(minAge), "approval", strconv.FormatBool(rem.Approval),
 		"tiers", strings.Join(deadlineSummary(rem), "; "))
-	if !rem.Any() {
+	if !rem.Any() && rem.MinAge == 0 {
 		return back(w, r, page, "notice", "Saved, with no remediation deadlines.")
 	}
 	return back(w, r, page, "notice", "Remediation deadlines saved: Updates marks what is due and what is past.")
@@ -229,6 +253,7 @@ func criticalityAuto(c versions.Criticality) string {
 type deadlineRow struct {
 	Level, Label             string
 	Exploited, Security, EOL string
+	Patch, Minor, Major      string
 	Normal                   bool // the normal level, whose days the others fall back to
 }
 
@@ -246,9 +271,11 @@ func deadlineRows(r store.Remediation) []deadlineRow {
 		if level == store.CriticalityNormal {
 			row.Normal = true
 			row.Exploited, row.Security, row.EOL = itoa(r.Exploited), itoa(r.Security), itoa(r.EOL)
+			row.Patch, row.Minor, row.Major = itoa(r.Patch), itoa(r.Minor), itoa(r.Major)
 		} else {
 			t := r.Tiers[level]
 			row.Exploited, row.Security, row.EOL = val(t.Exploited), val(t.Security), val(t.EOL)
+			row.Patch, row.Minor, row.Major = val(t.Patch), val(t.Minor), val(t.Major)
 		}
 		out = append(out, row)
 	}
@@ -265,9 +292,20 @@ func tierField(row deadlineRow, reason string) string {
 
 // deadlineSummary says the deadlines in force, a line per level when levels differ.
 func deadlineSummary(r store.Remediation) []string {
+	jumps := false
+	for _, level := range store.Criticalities {
+		if d := r.For(level); d.Patch > 0 || d.Minor > 0 || d.Major > 0 {
+			jumps = true
+		}
+	}
 	line := func(d store.Days) string {
-		return "exploited vulnerability: " + deadlineLabel(d.Exploited) + " · security fix: " + deadlineLabel(d.Security) +
+		out := "exploited vulnerability: " + deadlineLabel(d.Exploited) + " · security fix: " + deadlineLabel(d.Security) +
 			" · end of life: " + deadlineLabel(d.EOL)
+		// The jumps only when some level gives them days, so a workspace that keeps to security reads as before.
+		if jumps {
+			out += " · patch: " + deadlineLabel(d.Patch) + " · minor: " + deadlineLabel(d.Minor) + " · major: " + deadlineLabel(d.Major)
+		}
+		return out
 	}
 	if !r.Tiered() {
 		return []string{line(r.For(store.CriticalityNormal))}
@@ -277,6 +315,14 @@ func deadlineSummary(r store.Remediation) []string {
 		out = append(out, criticalityLabel(level)+" — "+line(r.For(level)))
 	}
 	return out
+}
+
+// minAgeLabel names a minimum release age: "at once", "3 days".
+func minAgeLabel(days int) string {
+	if days == 0 {
+		return "at once"
+	}
+	return plural(days, "day", "days")
 }
 
 func deadlineLabel(days int) string {

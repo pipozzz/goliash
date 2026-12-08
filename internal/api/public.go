@@ -929,6 +929,8 @@ func (h *PublicHandler) updates(w http.ResponseWriter, r *http.Request, p auth.P
 		Due          string        `json:"due,omitempty"`
 		DueFor       string        `json:"due_for,omitempty"`
 		DaysLeft     *int          `json:"days_left,omitempty"`
+		Criticality  string        `json:"criticality,omitempty"`
+		CoolsUntil   string        `json:"waits_until,omitempty"`
 		Servers      []string      `json:"servers,omitempty"`
 		HostFixes    []apiHostFix  `json:"server_packages,omitempty"`
 	}
@@ -945,12 +947,16 @@ func (h *PublicHandler) updates(w http.ResponseWriter, r *http.Request, p auth.P
 			d := u.DaysLeft(now)
 			due, left = u.Due.Format(time.DateOnly), &d
 		}
+		waits := ""
+		if !u.CoolsUntil.IsZero() {
+			waits = u.CoolsUntil.Format(time.DateOnly)
+		}
 		out = append(out, apiUpdate{
 			Service: u.Service.Name, Owner: u.Service.Owner, App: u.App, Environment: u.Environment.Name,
 			Running: u.Running, Target: u.Target, Remedy: u.Remedy, ReleaseNotes: u.TargetURL, Jump: string(u.Jump), Behind: u.Behind,
 			EOL: u.EOL, Urgency: versions.UrgencyLabels[u.Urgency], Since: u.Since, Acknowledged: u.Acked,
 			Exploited: u.Exploited, Exposed: u.Exposed, Maintenance: u.Maintenance, Critical: u.Critical, Vulns: toAPIVulnDelta(u.Vulns), SecurityFix: u.SecurityFix,
-			Breaking: u.Breaking, Due: due, DueFor: u.DueFor, DaysLeft: left, Extended: toAPIExtended(u.ExtendedSupport), Path: u.Path, Risk: u.Risk, RiskReasons: u.RiskReasons, Trouble: u.Trouble, Only: u.MaintenanceOnly,
+			Breaking: u.Breaking, Due: due, DueFor: u.DueFor, DaysLeft: left, Criticality: u.Criticality, CoolsUntil: waits, Extended: toAPIExtended(u.ExtendedSupport), Path: u.Path, Risk: u.Risk, RiskReasons: u.RiskReasons, Trouble: u.Trouble, Only: u.MaintenanceOnly,
 			Servers: names(u.Servers, targetName), HostFixes: toAPIHostFixes(u.HostFixes),
 		})
 	}

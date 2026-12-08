@@ -39,8 +39,73 @@ func WithDeadlines(us []Update, rem store.Remediation) []Update {
 				consider(r.EOL, eol, "end of life")
 			}
 		}
+		if u.CoolsUntil.IsZero() { // a release still too young is not asked for yet
+			consider(r.Patch, u.JumpSince[JumpPatch], "patch release")
+			consider(r.Minor, u.JumpSince[JumpMinor], "minor release")
+			consider(r.Major, u.JumpSince[JumpMajor], "major release")
+		}
 	}
 	return us
+}
+
+// Urgent reports whether something besides a newer release asks for the upgrade: an exploited or likely exploited
+// vulnerability, a release that fixes vulnerabilities, or a release cycle past its end of life.
+func (u Update) Urgent() bool {
+	return len(u.Exploited) > 0 || len(u.Likely) > 0 || u.SecurityFix != "" || u.EOLPassed
+}
+
+// WithCooldown marks the upgrades whose target came out less than minAge days ago and that nothing urgent asks
+// for: they wait (CoolsUntil) until the release is that old. 0 days marks none.
+func WithCooldown(us []Update, minAge int, now time.Time) []Update {
+	for i := range us {
+		u := &us[i]
+		u.CoolsUntil = time.Time{}
+		if minAge <= 0 || u.Target == "" || u.MaintenanceOnly || u.Urgent() {
+			continue
+		}
+		u.CoolsUntil = ReleaseCools(u.TargetAt, minAge, now)
+	}
+	return us
+}
+
+// ReleaseCools returns until when a release out at (zero: not known) is younger than minAge days; zero once it is
+// old enough, or when its date is not known.
+func ReleaseCools(at time.Time, minAge int, now time.Time) time.Time {
+	if minAge <= 0 || at.IsZero() {
+		return time.Time{}
+	}
+	if until := at.AddDate(0, 0, minAge); until.After(now) {
+		return until
+	}
+	return time.Time{}
+}
+
+// jumpSince is when the first release after running, up to target, of each jump from running came out. Only
+// releases of target's shape count: no prereleases for a final target, the same variant (alpine …).
+func jumpSince(o Overview, svc, running, target string) map[Jump]time.Time {
+	from, ok1 := ParseVersion(running)
+	to, ok2 := ParseVersion(target)
+	if !ok1 || !ok2 {
+		return nil
+	}
+	var out map[Jump]time.Time
+	for ver, at := range o.ReleaseAt[svc] {
+		v, ok := ParseVersion(ver)
+		if !ok || v.Compare(to) > 0 || v.Variant != to.Variant || (v.Pre != "" && to.Pre == "") {
+			continue
+		}
+		j := from.JumpTo(v)
+		if j == JumpNone {
+			continue
+		}
+		if out == nil {
+			out = map[Jump]time.Time{}
+		}
+		if first, seen := out[j]; !seen || at.Before(first) {
+			out[j] = at
+		}
+	}
+	return out
 }
 
 // DaysLeft is how many days remain until the deadline: negative once it has passed, 0 on its day.
@@ -74,4 +139,14 @@ func securitySince(o Overview, svc, running, target string) time.Time {
 		}
 	}
 	return first
+}
+
+// UpgradeCools returns until when an upgrade of a service from running to target waits for the minimum release
+// age (zero when it need not): target is younger than minAge days and no release on the way fixes
+// vulnerabilities. For automatic pull requests, which know nothing of the running image's vulnerabilities.
+func UpgradeCools(o Overview, svc, running, target string, minAge int, now time.Time) time.Time {
+	if minAge <= 0 || securityUpTo(o, svc, running, target) != "" {
+		return time.Time{}
+	}
+	return ReleaseCools(o.ReleaseAt[svc][target], minAge, now)
 }

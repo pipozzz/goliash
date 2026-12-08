@@ -1646,3 +1646,5 @@ tr.muted-row td { color: var(--muted); }
 .no-bulk .bulk-pick { display: none; } /* Today: pull requests open one by one, the bulk form is on Updates */
 .gone-lanes { padding: 0 0 4px; }
 .gone-lanes > summary { font-size: 13px; padding: 0 16px 10px; }
+.min-age { display: flex; align-items: center; gap: 8px; }
+.min-age select { width: auto; }
