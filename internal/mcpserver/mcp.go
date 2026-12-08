@@ -102,6 +102,7 @@ type (
 		Service     string `json:"service,omitempty" jsonschema:"only this service"`
 		Server      string `json:"server,omitempty" jsonschema:"only the lines about this Linux server (its target name)"`
 		Urgency     string `json:"urgency,omitempty" jsonschema:"only this urgency: exploited vulnerability, security fix, end of life, end of life soon, major, minor, behind previous env or patch"`
+		Criticality string `json:"criticality,omitempty" jsonschema:"only services of this criticality: critical, high, normal or low"`
 	}
 	changesIn struct {
 		Since       string `json:"since,omitempty" jsonschema:"how far back, e.g. 2h, 30m or 7d, or from a time (RFC 3339, e.g. 2026-10-02T07:00:00Z); default 24h"`
@@ -312,7 +313,8 @@ func NewServer(c *Client) *mcp.Server {
 		Description: "What to upgrade, most urgent first (urgency: exploited vulnerability, security fix, end of life, end " +
 			"of life soon, major, minor, behind previous env, patch): per service (and application) and environment, the " +
 			"running version, the version to move to with its release notes (or remedy when there is none, e.g. a rebuild " +
-			"or a reboot), exploited CVEs, due and days_left against the remediation deadline, risk, maintenance waiting at " +
+			"or a reboot), exploited CVEs, due and days_left against the remediation deadline, the service's criticality " +
+			"(which picks the deadline), waits_until while the release is younger than the minimum release age, risk, maintenance waiting at " +
 			"the platform, and, when the target already runs somewhere, the known vulnerabilities the upgrade fixes and " +
 			"brings. For a Linux server's operating system: servers it is about, and server_packages with each exploited " +
 			"package and what fixes it (reboot_into when an installed kernel does). Acknowledged items are marked. Use it " +
@@ -323,7 +325,7 @@ func NewServer(c *Client) *mcp.Server {
 			if err != nil {
 				return nil, Result{}, err
 			}
-			out, err := filterChecked(data, map[string]string{"owner": in.Owner, "environment": in.Environment, "urgency": in.Urgency, "service": in.Service, "servers": in.Server})
+			out, err := filterChecked(data, map[string]string{"owner": in.Owner, "environment": in.Environment, "urgency": in.Urgency, "service": in.Service, "servers": in.Server, "criticality": in.Criticality})
 			return nil, Result{Data: out}, err
 		})
 

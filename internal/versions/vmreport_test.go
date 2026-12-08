@@ -87,9 +87,26 @@ func TestVMReport(t *testing.T) {
 		t.Errorf("accepted %+v", r.Accepted)
 	}
 
-	r.Policy.Security = 0
-	if r.SLAPercent() != -1 {
+	if r.Deadlined != 2 || len(r.Levels) != 0 {
+		t.Errorf("deadlined %d, levels %+v: every service is normal and the deadlines do not differ", r.Deadlined, r.Levels)
+	}
+	if (VMReport{Security: 2}).SLAPercent() != -1 {
 		t.Error("no deadline should have no SLA")
+	}
+
+	// A critical db with 90 days for security fixes: its 60 days are in time, and the report shows both levels.
+	ninety := 90
+	_ = l.st.SetServiceCriticality(ctx, l.sc, db.ID, store.CriticalityCritical)
+	_ = l.st.SetRemediation(ctx, l.sc, store.Remediation{Exploited: 7, Security: 30, EOL: 90, Tiers: map[string]store.TierDays{store.CriticalityCritical: {Security: &ninety}}})
+	r, err = LoadVMReport(ctx, l.st, l.sc, time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := r.Upgrades[1]; u.Criticality != store.CriticalityCritical || u.Deadline != 90 || !*u.InTime || r.SLAPercent() != 100 {
+		t.Errorf("critical db %+v, sla %d", u, r.SLAPercent())
+	}
+	if len(r.Levels) != 2 || r.Levels[0].Level != store.CriticalityCritical || r.Levels[0].InTime != 1 || r.Levels[1].Level != store.CriticalityNormal || r.Levels[1].Days.Security != 30 {
+		t.Errorf("levels %+v", r.Levels)
 	}
 }
 

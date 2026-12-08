@@ -26,6 +26,9 @@ type Remediation struct {
 	// MinAge is how many days a release must be out before it is proposed without a security reason: a younger
 	// target waits (no deadline, no automatic pull request). 0 proposes releases at once.
 	MinAge int `json:"min_age,omitempty"`
+	// ExposedStricter gives a service reachable from outside its cluster or host the deadlines of the next more
+	// critical level: normal ones a high service's, high ones a critical's.
+	ExposedStricter bool `json:"exposed_stricter,omitempty"`
 	// Approval makes a member's accepted risk wait for an admin's approval, with a reason and an end.
 	Approval bool `json:"approval,omitempty"`
 	// Tiers holds the days of the other levels (CriticalityCritical, CriticalityHigh, CriticalityLow): a reason
@@ -137,7 +140,7 @@ func (s *Store) Remediation(ctx context.Context, sc Scope) (Remediation, error) 
 // SetRemediation replaces the workspace's remediation deadlines.
 func (s *Store) SetRemediation(ctx context.Context, sc Scope, r Remediation) error {
 	raw := ""
-	if r.Any() || r.Approval || r.Tiered() || r.MinAge > 0 {
+	if r.Any() || r.Approval || r.Tiered() || r.MinAge > 0 || r.ExposedStricter {
 		b, err := json.Marshal(r)
 		if err != nil {
 			return err

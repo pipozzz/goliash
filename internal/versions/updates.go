@@ -51,8 +51,10 @@ type Update struct {
 	Acked     bool      // an acknowledgement quiets it
 	Urgency   int       // 0 most urgent; see urgencyLabels
 	// Criticality is how much its service matters (store.CriticalityCritical …), which picks its deadlines; ""
-	// until loadUpdates works it out.
+	// until loadUpdates works it out. Raised: one level up from the service's own because it is exposed and the
+	// workspace asks for that (Remediation.ExposedStricter).
 	Criticality string
+	Raised      bool
 	// Exploited lists the vulnerabilities in the running image that CISA knows to be exploited in the wild;
 	// Critical counts its other critical ones. Both come from the image's SBOM, when Goliash could read it.
 	Exploited []string
@@ -225,6 +227,13 @@ func sortUpdates(out []Update) {
 		a, b := out[i], out[j]
 		if a.Urgency != b.Urgency {
 			return a.Urgency < b.Urgency
+		}
+		// Within an urgency, the more critical service first, then the sooner deadline (one before none).
+		if ra, rb := store.CriticalityRank(a.Criticality), store.CriticalityRank(b.Criticality); ra != rb {
+			return ra < rb
+		}
+		if !a.Due.Equal(b.Due) {
+			return !a.Due.IsZero() && (b.Due.IsZero() || a.Due.Before(b.Due))
 		}
 		if (len(a.Exposed) > 0) != (len(b.Exposed) > 0) {
 			return len(a.Exposed) > 0
@@ -424,15 +433,17 @@ func loadUpdates(ctx context.Context, st *store.Store, sc store.Scope, o Overvie
 		}
 		_ = releaseDeltas(ctx, st, sc, o, us) // the versions that run nowhere yet, from their release images
 	}
+	rem, remErr := st.Remediation(ctx, sc)
 	if aerr == nil {
-		us = withCriticality(ctx, st, sc, us, active)
+		us = withCriticality(ctx, st, sc, us, active, remErr == nil && rem.ExposedStricter)
 	}
-	if r, err := st.Remediation(ctx, sc); err == nil {
-		us = WithCooldown(us, r.MinAge, now)
-		if r.Any() {
-			us = WithDeadlines(us, r)
+	if remErr == nil {
+		us = WithCooldown(us, rem.MinAge, now)
+		if rem.Any() {
+			us = WithDeadlines(us, rem)
 		}
 	}
+	sortUpdates(us) // criticality and deadlines are known now
 	if aerr == nil {
 		us = WithRisk(us, active)
 	}
@@ -747,7 +758,7 @@ func compareInts(a, b []int) int {
 }
 
 // withCriticality sets how much each update's service matters; left unset when it cannot be read.
-func withCriticality(ctx context.Context, st *store.Store, sc store.Scope, us []Update, active []store.Instance) []Update {
+func withCriticality(ctx context.Context, st *store.Store, sc store.Scope, us []Update, active []store.Instance, exposedStricter bool) []Update {
 	seen := map[string]bool{}
 	var services []store.Service
 	for _, u := range us {
@@ -761,7 +772,13 @@ func withCriticality(ctx context.Context, st *store.Store, sc store.Scope, us []
 		return us
 	}
 	for i := range us {
-		us[i].Criticality = levels[us[i].Service.ID].Level
+		u := &us[i]
+		u.Criticality, u.Raised = levels[u.Service.ID].Level, false
+		if exposedStricter && len(u.Exposed) > 0 {
+			if up := store.Stricter(u.Criticality); up != u.Criticality {
+				u.Criticality, u.Raised = up, true
+			}
+		}
 	}
 	return us
 }

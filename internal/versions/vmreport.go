@@ -26,8 +26,12 @@ type VMReport struct {
 	MonthEnd  *store.PostureSample // production's posture on the month's last recorded day; nil before recording began
 	Upgrades  []VMUpgrade          // deployed to production during the month, oldest first
 	Security  int                  // of them, upgrades that brought a release fixing vulnerabilities
-	InTime    int                  // of those, deployed within the security-fix deadline (when one is set)
-	Median    int                  // days to patch, over the month's upgrades
+	Deadlined int                  // of those, upgrades with a security-fix deadline (their service's level's)
+	InTime    int                  // of those, deployed within it
+	// Levels are the month by criticality, most critical first: only levels with an upgrade, and only when the
+	// deadlines differ by level or a service is not normal.
+	Levels    []VMLevel
+	Median    int // days to patch, over the month's upgrades
 	P90       int
 	Teams     []VMTeam // per team (the services' owner), most upgrades first
 	Exploited []VulnFinding
@@ -64,6 +68,10 @@ type VMUpgrade struct {
 	PatchSample
 	SecurityFix string // what the releases on the way fixed (CVE ids, or "security"); "" when nothing known
 	InTime      *bool  // within the security-fix deadline; nil when not a security fix or no deadline is set
+	// Criticality is its service's level as the report is made (exposure counted when the workspace asks), and
+	// Deadline the security-fix days of that level; 0 for none.
+	Criticality string
+	Deadline    int
 	// Pull is the pull request that brought the version, merged before the deploy: one Goliash opened (who asked
 	// for it, when it was opened and merged), else the one the forge says merged the commit deployed (Renovate's, a
 	// person's; when it was opened is not known). The trail from the fix to production; nil when none is known.
@@ -99,18 +107,30 @@ func commitPull(commits []store.DeployCommit, s PatchSample, envID string) *stor
 
 // VMTeam is one team's month.
 type VMTeam struct {
-	Owner            string
-	Upgrades, Median int
-	Security, InTime int
+	Owner                       string
+	Upgrades, Median            int
+	Security, Deadlined, InTime int
 }
 
-// SLAPercent is the share of security fixes deployed within their deadline, 0–100; -1 when there were none or no
-// deadline is set.
-func (r VMReport) SLAPercent() int {
-	if r.Security == 0 || r.Policy.Security == 0 {
+// VMLevel is one criticality level's month: its deadlines and how its services' security fixes kept to them.
+type VMLevel struct {
+	Level                       string
+	Days                        store.Days
+	Upgrades                    int
+	Security, Deadlined, InTime int
+}
+
+// SLAPercent is the share of security fixes with a deadline deployed within it, 0–100; -1 when there were none.
+func (r VMReport) SLAPercent() int { return slaPercent(r.Deadlined, r.InTime) }
+
+// SLAPercent is the level's share of security fixes deployed within their deadline; -1 when none had one.
+func (l VMLevel) SLAPercent() int { return slaPercent(l.Deadlined, l.InTime) }
+
+func slaPercent(deadlined, inTime int) int {
+	if deadlined == 0 {
 		return -1
 	}
-	return r.InTime * 100 / r.Security
+	return inTime * 100 / deadlined
 }
 
 // LoadVMReport builds the report of the month starting at from.
@@ -165,6 +185,11 @@ func LoadVMReport(ctx context.Context, st *store.Store, sc store.Scope, from, no
 	if err != nil {
 		return r, err
 	}
+	levelOf, err := reportCriticality(ctx, st, sc, pos.Prod.ID, r.Policy.ExposedStricter)
+	if err != nil {
+		return r, err
+	}
+	levels := map[string]*VMLevel{}
 	teams := map[string]*VMTeam{}
 	teamDays := map[string][]int{}
 	var days []int
@@ -184,19 +209,40 @@ func LoadVMReport(ctx context.Context, st *store.Store, sc store.Scope, from, no
 		t.Upgrades++
 		teamDays[s.Owner] = append(teamDays[s.Owner], s.Days)
 		days = append(days, s.Days)
+		u.Criticality = levelOf(s.ServiceID)
+		days := r.Policy.For(u.Criticality)
+		u.Deadline = days.Security
+		l := levels[u.Criticality]
+		if l == nil {
+			l = &VMLevel{Level: u.Criticality, Days: days}
+			levels[u.Criticality] = l
+		}
+		l.Upgrades++
 		if u.SecurityFix != "" {
 			r.Security++
 			t.Security++
-			if r.Policy.Security > 0 {
-				ok := s.Days <= r.Policy.Security
+			l.Security++
+			if u.Deadline > 0 {
+				ok := s.Days <= u.Deadline
 				u.InTime = &ok
+				r.Deadlined++
+				t.Deadlined++
+				l.Deadlined++
 				if ok {
 					r.InTime++
 					t.InTime++
+					l.InTime++
 				}
 			}
 		}
 		r.Upgrades = append(r.Upgrades, u)
+	}
+	if _, onlyNormal := levels[store.CriticalityNormal]; r.Policy.Tiered() || len(levels) > 1 || (len(levels) == 1 && !onlyNormal) {
+		for _, c := range store.Criticalities {
+			if l := levels[c]; l != nil {
+				r.Levels = append(r.Levels, *l)
+			}
+		}
 	}
 	r.Median, r.P90 = percentile(days, 50), percentile(days, 90)
 	for owner, t := range teams {
@@ -255,4 +301,37 @@ func LoadVMReport(ctx context.Context, st *store.Store, sc store.Scope, from, no
 		}
 	}
 	return r, nil
+}
+
+// reportCriticality returns each service's level as the report is made, by service ID: as Updates works it out,
+// one level up for a service exposed in production when the workspace asks for that.
+func reportCriticality(ctx context.Context, st *store.Store, sc store.Scope, prodID string, exposedStricter bool) (func(string) string, error) {
+	services, err := st.ListServices(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	active, err := st.ListActiveInstances(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	levels, err := LoadCriticality(ctx, st, sc, services, active)
+	if err != nil {
+		return nil, err
+	}
+	exposed := map[string]bool{}
+	for _, in := range active {
+		if in.EnvironmentID == prodID && len(in.Exposed) > 0 {
+			exposed[in.ServiceID] = true
+		}
+	}
+	return func(id string) string {
+		c := levels[id].Level
+		if c == "" {
+			c = store.CriticalityNormal
+		}
+		if exposedStricter && exposed[id] {
+			c = store.Stricter(c)
+		}
+		return c
+	}, nil
 }
