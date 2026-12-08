@@ -1340,7 +1340,7 @@ html.goli-done .goli-bell { animation: goli-ring 0.45s ease-in-out 3; }
 .app-services li:hover .unassign button, .app-services li .unassign button:focus-visible { opacity: 1; }
 @media (hover: none) { .app-services li .unassign button { opacity: 1; } }
 .fact .team-set { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; max-width: 100%; }
-.fact .team-set input { flex: 1 1 auto; width: 100%; min-width: 0; padding: 3px 7px; font: inherit; }
+.fact .team-set input, .fact .team-set select { flex: 1 1 auto; width: 100%; min-width: 0; padding: 3px 7px; font: inherit; }
 .fact .team-set button { flex: none; padding: 3px 8px; }
 
 /* Editing a card (rename, set a team) waits behind a button, so the cards read clean. */

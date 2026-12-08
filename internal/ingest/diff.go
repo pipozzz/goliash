@@ -91,6 +91,7 @@ func diff(in diffInput) (store.SnapshotChanges, error) {
 			}
 			inst.App, inst.AppSource = app, appSource
 			inst.Team = workloadTeam(w.Labels)
+			inst.Criticality = workloadCriticality(w.Labels)
 			inst.Exposed = exposed(w)
 			inst.Maintenance = w.Maintenance
 			if w.Vcpus != nil {
@@ -388,7 +389,7 @@ func exposed(w agentproto.Workload) []string {
 func sameInstance(a, b store.Instance) bool {
 	return a.EnvironmentID == b.EnvironmentID && a.ServiceID == b.ServiceID && a.SuggestedService == b.SuggestedService &&
 		a.WorkloadKind == b.WorkloadKind && a.Namespace == b.Namespace && a.WorkloadName == b.WorkloadName && a.Tag == b.Tag &&
-		a.Running == b.Running && a.IsMain == b.IsMain && a.App == b.App && a.AppSource == b.AppSource && a.Team == b.Team &&
+		a.Running == b.Running && a.IsMain == b.IsMain && a.App == b.App && a.AppSource == b.AppSource && a.Team == b.Team && a.Criticality == b.Criticality &&
 		sameInt(a.Desired, b.Desired) && slices.Equal(a.Exposed, b.Exposed) && slices.Equal(a.Maintenance, b.Maintenance) &&
 		a.CodeDigest == b.CodeDigest && a.VCPUs == b.VCPUs
 }

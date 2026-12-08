@@ -90,6 +90,9 @@ Members and up can:
   that appear in it later, without an owner, get it too (within a minute). *forget* next to *Team for new services*
   stops that; services keep the team they have. A service in several applications with different teams gets none,
   and an owner set by hand is never replaced.
+- **Set criticality**: how much the application matters (critical, high, normal, low). Its services without a
+  criticality of their own (on their page or from a label) take it, and with it their
+  [remediation deadlines](/guide/security/#deadlines-by-criticality).
 
 To put a single service in an application whatever its labels say, set **Application** on the service's page (or
 `goliash service set -name postgres -app identity`). Empty goes back to the labels.
@@ -189,6 +192,7 @@ and new services arrive with both.
 | Application | `app.kubernetes.io/part-of` (Kubernetes standard) or `goliash.app` | `webshop` |
 | Team | `goliash.team` (or `team`, `owner`, `app.kubernetes.io/team`) | `team-shop` |
 | Service | `app.kubernetes.io/name`, else the workload name | `checkout` |
+| Criticality | `goliash.criticality`: `critical`, `high`, `normal` or `low` ([deadlines](/guide/security/#deadlines-by-criticality)) | `critical` |
 
 Kubernetes (Deployment, StatefulSet, … labels):
 
@@ -198,6 +202,7 @@ metadata:
     app.kubernetes.io/name: checkout
     app.kubernetes.io/part-of: webshop
     goliash.team: team-shop
+    goliash.criticality: critical
 ```
 
 Docker Compose and Swarm (service labels; Compose names the application after the project by itself):

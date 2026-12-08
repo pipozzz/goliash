@@ -10,12 +10,14 @@ import (
 	"github.com/pipozzz/goliash/internal/store"
 )
 
-// WithDeadlines sets each update's remediation deadline: for each reason it has and the workspace set days for,
-// when the reason became known plus those days; the earliest wins. An exploited vulnerability counts from CISA
-// listing it while it ran there, a security fix from Goliash finding the release, an end of life from its date.
-func WithDeadlines(us []Update, r store.Remediation) []Update {
+// WithDeadlines sets each update's remediation deadline: for each reason it has and the workspace set days for
+// (those of its service's criticality), when the reason became known plus those days; the earliest wins. An
+// exploited vulnerability counts from CISA listing it while it ran there, a security fix from Goliash finding the
+// release, an end of life from its date.
+func WithDeadlines(us []Update, rem store.Remediation) []Update {
 	for i := range us {
 		u := &us[i]
+		r := rem.For(u.Criticality)
 		u.Due, u.DueFor = time.Time{}, ""
 		consider := func(days int, since time.Time, why string) {
 			if days <= 0 || since.IsZero() {

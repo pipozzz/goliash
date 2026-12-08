@@ -53,7 +53,33 @@ in days, for three reasons to upgrade:
 | Security fix | when Goliash found the first release on the way that fixes vulnerabilities |
 | End of life | on the end-of-life date of the running release cycle |
 
-An upgrade with several reasons takes the earliest deadline. The `deadline` notification announces each upgrade
+An upgrade with several reasons takes the earliest deadline.
+
+### Deadlines by criticality
+
+Not every service deserves the same clock. Each service has a **criticality**: *critical*, *high*, *normal* (the
+default) or *low*. The deadlines table has a row per level: the *normal* row holds the workspace's days, and each
+other level may give a reason days of its own or keep *as normal*. A typical setup:
+
+| Criticality | Exploited vulnerability | Security fix | End of life |
+|---|---|---|---|
+| Critical | 3 days | 7 days | as normal |
+| High | as normal | 14 days | as normal |
+| Normal | 7 days | 30 days | 30 days |
+| Low | as normal | none | 90 days |
+
+A service's criticality comes from, first to last:
+
+1. its page (**Criticality**, members and up), which wins over everything else;
+2. the `goliash.criticality` label (or `goliash.dev/criticality`) on its workloads, Nomad meta or ECS tags:
+   `critical`, `high`, `normal` or `low`;
+3. its [application](../apps/#managing-applications) (**Set criticality** on the application's card);
+4. otherwise it is normal.
+
+Where several workloads or applications disagree, the most critical counts, so a deadline is never looser than
+someone asked for. Updates marks a *critical service* or *high service* next to its deadline.
+
+The `deadline` notification announces each upgrade
 three days before its deadline and again the day it passes, once each (*postgres @ prod: the remediation deadline
 for the end of life passed on 23 Oct; 13.4 runs, 13.16 fixes it*); a rule filtered by owner sends a team its own:
 

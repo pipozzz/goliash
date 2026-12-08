@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func TestRemediationDeadlines(t *testing.T) {
 		t.Fatalf("days off the list were saved: %+v", rem)
 	}
 	post(t, admin, e.srv.URL+"/security/deadlines", form)
-	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); rem != (store.Remediation{Exploited: 7, Security: 3, EOL: 30}) {
+	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); !reflect.DeepEqual(rem, store.Remediation{Exploited: 7, Security: 3, EOL: 30}) {
 		t.Fatalf("deadlines %+v", rem)
 	}
 	_, page := get(t, viewer, e.srv.URL+"/updates", nil)
@@ -66,5 +67,88 @@ func TestRemediationDeadlines(t *testing.T) {
 	post(t, admin, e.srv.URL+"/security/deadlines", url.Values{"exploited": {"0"}, "security": {"0"}, "eol": {"0"}})
 	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); rem.Any() {
 		t.Fatalf("deadlines not cleared: %+v", rem)
+	}
+}
+
+// Critical services can have deadlines of their own: an admin sets them per level on the Security page, a member
+// makes a service critical on its page or its application, and Updates then counts its deadline from that level.
+func TestCriticalityDeadlines(t *testing.T) {
+	e := newUIEnv(t)
+	ctx := context.Background()
+	admin, member, viewer := e.as(store.RoleAdmin), e.as(store.RoleMember), e.as(store.RoleViewer)
+	name := e.serviceOf("evil")
+	svc, _ := e.st.GetServiceByName(ctx, e.ws.Scope(), name)
+	if _, err := e.st.InsertReleases(ctx, e.ws.Scope(), svc.ID, []string{"1.28.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetReleaseSecurity(ctx, e.ws.Scope(), svc.ID, "1.28.0", "CVE-2026-1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.ui.checker.EvaluateDrift(ctx, e.ws.Scope())
+	form := url.Values{"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "critical_security": {"3"}, "low_security": {"0"}, "high_exploited": {""}}
+	if code, _, _ := post(t, admin, e.srv.URL+"/security/deadlines", url.Values{"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "critical_security": {"5"}}); code >= 400 {
+		t.Fatalf("odd days: %d", code)
+	}
+	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); rem.Any() {
+		t.Fatalf("days off the list were saved: %+v", rem)
+	}
+	post(t, admin, e.srv.URL+"/security/deadlines", form)
+	rem, _ := e.st.Remediation(ctx, e.ws.Scope())
+	if rem.For(store.CriticalityCritical).Security != 3 || rem.For(store.CriticalityLow) != (store.Days{Exploited: 7, EOL: 30}) || rem.For(store.CriticalityHigh) != rem.For(store.CriticalityNormal) {
+		t.Fatalf("deadlines %+v", rem)
+	}
+	if _, page := get(t, viewer, e.srv.URL+"/updates", nil); !strings.Contains(page, "Remediation deadline (security fix)") || strings.Contains(page, ">due in 3 days</a>") || strings.Contains(page, "critical service") {
+		t.Error("a normal service does not get the normal deadline")
+	}
+	_, page := get(t, viewer, e.srv.URL+"/security", nil)
+	for _, want := range []string{"Critical — exploited vulnerability: 7 days · security fix: 3 days", "Low — exploited vulnerability: 7 days · security fix: none"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Security page misses %q", want)
+		}
+	}
+	_, page = get(t, admin, e.srv.URL+"/security", nil)
+	if !strings.Contains(page, `name="critical_security"`) || !strings.Contains(page, `<option value="">as normal</option>`) {
+		t.Error("the form has no levels")
+	}
+
+	// A viewer may not set it; a member makes the service critical on its page.
+	path := e.srv.URL + "/services/" + url.PathEscape(name) + "/criticality"
+	if code, _, _ := post(t, viewer, path, url.Values{"criticality": {"critical"}}); code != 403 && code != 404 {
+		t.Fatalf("a viewer set the criticality: %d", code)
+	}
+	if code, _, _ := post(t, member, path, url.Values{"criticality": {"urgent"}}); code >= 400 {
+		t.Fatalf("an unknown level: %d", code)
+	}
+	if got, _ := e.st.GetServiceByName(ctx, e.ws.Scope(), name); got.Criticality != "" {
+		t.Fatalf("an unknown level was saved: %q", got.Criticality)
+	}
+	post(t, member, path, url.Values{"criticality": {"critical"}})
+	_, page = get(t, viewer, e.srv.URL+"/updates", nil)
+	if !strings.Contains(page, ">due in 3 days</a>") || !strings.Contains(page, ">critical service</span>") {
+		t.Error("Updates does not count a critical service's deadline from its level")
+	}
+	if _, page = get(t, member, e.srv.URL+"/services/"+url.PathEscape(name), nil); !strings.Contains(page, `<option value="critical" selected>Critical</option>`) {
+		t.Error("the service page does not show its level")
+	}
+
+	// Back to its applications: an application's level counts for it.
+	post(t, member, path, url.Values{"criticality": {""}})
+	_, page = get(t, member, e.srv.URL+"/services/"+url.PathEscape(name), nil)
+	if !strings.Contains(page, "Normal (default)") {
+		t.Error("the service page does not say it is normal by default")
+	}
+	apps, _ := e.st.AppCriticalities(ctx, e.ws.Scope())
+	if len(apps) != 0 {
+		t.Fatalf("app levels before any %v", apps)
+	}
+	if code, _, _ := post(t, member, e.srv.URL+"/apps/criticality", url.Values{"app": {"some-app"}, "criticality": {"low"}}); code >= 400 {
+		t.Fatalf("app criticality: %d", code)
+	}
+	if apps, _ = e.st.AppCriticalities(ctx, e.ws.Scope()); apps["some-app"] != store.CriticalityLow {
+		t.Fatalf("app levels %v", apps)
+	}
+	post(t, member, e.srv.URL+"/apps/criticality", url.Values{"app": {"some-app"}, "criticality": {""}})
+	if apps, _ = e.st.AppCriticalities(ctx, e.ws.Scope()); len(apps) != 0 {
+		t.Fatalf("app level not forgotten %v", apps)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/pipozzz/goliash/internal/mapping"
+	"github.com/pipozzz/goliash/internal/store"
 )
 
 // appLabels are the labels that name the application a workload belongs to, most
@@ -82,6 +83,19 @@ func workloadTeam(labels map[string]string) string {
 	for _, k := range teamLabels {
 		if v := strings.TrimSpace(labels[k]); v != "" {
 			return v
+		}
+	}
+	return ""
+}
+
+// criticalityLabels give how much a workload matters, most specific first.
+var criticalityLabels = []string{"goliash.criticality", "goliash.dev/criticality"}
+
+// workloadCriticality is the level a workload's labels give (store.CriticalityCritical …), if they name one.
+func workloadCriticality(labels map[string]string) string {
+	for _, k := range criticalityLabels {
+		if c := store.ParseCriticality(labels[k]); c != "" {
+			return c
 		}
 	}
 	return ""

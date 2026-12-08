@@ -544,12 +544,21 @@ templ deadlinesPanel(v SecurityView) {
 	<section class="panel" id="deadlines">
 		<div class="panel-head">
 			<h2>Remediation deadlines</h2>
-			@panelInfo("How many days the workspace gives itself to upgrade away from an exploited vulnerability (from CISA listing it while it runs), a release that fixes vulnerabilities (from Goliash finding it) and a release cycle past its end of life (from that date). Updates, the security brief and the posture report mark what is due and what is past.")
+			@panelInfo("How many days the workspace gives itself to upgrade away from an exploited vulnerability (from CISA listing it while it runs), a release that fixes vulnerabilities (from Goliash finding it) and a release cycle past its end of life (from that date). Critical, high and low services can have days of their own: a service's criticality is set on its page, on its application or with the goliash.criticality label. Updates, the security brief and the posture report mark what is due and what is past.")
 		</div>
 		<div class="panel-body">
 			if v.Deadlines.Any() {
+				if v.Deadlines.Tiered() {
+					<ul class="deadline-tiers">
+						for _, l := range deadlineSummary(v.Deadlines) {
+							<li>{ l }</li>
+						}
+					</ul>
+				}
 				<p>
-					{ "Exploited vulnerability: " + deadlineLabel(v.Deadlines.Exploited) + " · security fix: " + deadlineLabel(v.Deadlines.Security) + " · end of life: " + deadlineLabel(v.Deadlines.EOL) + ". " }
+					if !v.Deadlines.Tiered() {
+						{ upperFirst(deadlineSummary(v.Deadlines)[0]) + ". " }
+					}
 					if v.Overdue > 0 {
 						<a class="badge eol" href="/updates?due=over">{ plural(v.Overdue, "upgrade", "upgrades") + " past deadline" }</a>
 					} else {
@@ -564,10 +573,24 @@ templ deadlinesPanel(v SecurityView) {
 			}
 		</div>
 		if v.CanSetDeadlines {
-			<form class="panel-body row watch-form" method="post" action="/security/deadlines">
-				@deadlineSelect("exploited", "Exploited vulnerability", v.Deadlines.Exploited)
-				@deadlineSelect("security", "Security fix", v.Deadlines.Security)
-				@deadlineSelect("eol", "End of life", v.Deadlines.EOL)
+			<form class="panel-body watch-form" method="post" action="/security/deadlines">
+				<div class="scroll" tabindex="0">
+					<table class="deadline-table">
+						<thead>
+							<tr><th>Criticality</th><th>Exploited vulnerability</th><th>Security fix</th><th>End of life</th></tr>
+						</thead>
+						<tbody>
+							for _, row := range deadlineRows(v.Deadlines) {
+								<tr>
+									<th scope="row">{ row.Label }</th>
+									<td>@tierSelect(row, "exploited", row.Exploited, "Exploited vulnerability")</td>
+									<td>@tierSelect(row, "security", row.Security, "Security fix")</td>
+									<td>@tierSelect(row, "eol", row.EOL, "End of life")</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
 				<label class="check" title="A member's acknowledgement then needs a reason, ends within 90 days, and quiets nothing until an admin approves it">
 					<input type="checkbox" name="approval" checked?={ v.Deadlines.Approval }/>
 					Accepted risks need an admin's approval
@@ -635,15 +658,16 @@ templ risksPanel(v SecurityView) {
 	}
 }
 
-templ deadlineSelect(name, label string, current int) {
-	<label>
-		{ label }
-		<select name={ name }>
-			for _, d := range deadlineDays {
-				<option value={ itoa(d) } selected?={ d == current }>{ deadlineLabel(d) }</option>
-			}
-		</select>
-	</label>
+// tierSelect picks one level's days for a reason; a level other than normal may take a normal service's.
+templ tierSelect(row deadlineRow, reason, current, label string) {
+	<select name={ tierField(row, reason) } aria-label={ label + ", " + row.Label + " services" }>
+		if !row.Normal {
+			<option value="" selected?={ current == "" }>as normal</option>
+		}
+		for _, d := range deadlineDays {
+			<option value={ itoa(d) } selected?={ current == itoa(d) }>{ deadlineLabel(d) }</option>
+		}
+	</select>
 }
 
 // sinceYesterday is the security brief on the page: what to look at today, each a link to where to act.

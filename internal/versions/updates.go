@@ -50,6 +50,9 @@ type Update struct {
 	Since     time.Time // when the oldest of its drifts opened
 	Acked     bool      // an acknowledgement quiets it
 	Urgency   int       // 0 most urgent; see urgencyLabels
+	// Criticality is how much its service matters (store.CriticalityCritical …), which picks its deadlines; ""
+	// until loadUpdates works it out.
+	Criticality string
 	// Exploited lists the vulnerabilities in the running image that CISA knows to be exploited in the wild;
 	// Critical counts its other critical ones. Both come from the image's SBOM, when Goliash could read it.
 	Exploited []string
@@ -412,6 +415,9 @@ func loadUpdates(ctx context.Context, st *store.Store, sc store.Scope, o Overvie
 		}
 		_ = releaseDeltas(ctx, st, sc, o, us) // the versions that run nowhere yet, from their release images
 	}
+	if aerr == nil {
+		us = withCriticality(ctx, st, sc, us, active)
+	}
 	if r, err := st.Remediation(ctx, sc); err == nil && r.Any() {
 		us = WithDeadlines(us, r)
 	}
@@ -726,4 +732,24 @@ func compareInts(a, b []int) int {
 		}
 	}
 	return 0
+}
+
+// withCriticality sets how much each update's service matters; left unset when it cannot be read.
+func withCriticality(ctx context.Context, st *store.Store, sc store.Scope, us []Update, active []store.Instance) []Update {
+	seen := map[string]bool{}
+	var services []store.Service
+	for _, u := range us {
+		if !seen[u.Service.ID] {
+			seen[u.Service.ID] = true
+			services = append(services, u.Service)
+		}
+	}
+	levels, err := LoadCriticality(ctx, st, sc, services, active)
+	if err != nil {
+		return us
+	}
+	for i := range us {
+		us[i].Criticality = levels[us[i].Service.ID].Level
+	}
+	return us
 }
