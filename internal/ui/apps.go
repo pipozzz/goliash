@@ -36,6 +36,8 @@ type AppView struct {
 	Team     string // its team, which services without one get, now and later
 	OK       int    // services up to date
 	Tiles    string // its card on the tiles board
+	// Criticality is its level, which its services without their own take (store.CriticalityCritical …); "" none.
+	Criticality string
 }
 
 // AppMember is a name the labels give, shown under another.
@@ -102,6 +104,10 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 	if err != nil {
 		return err
 	}
+	appLevels, err := s.store.AppCriticalities(ctx, p.Scope)
+	if err != nil {
+		return err
+	}
 	pinned := map[string]bool{}
 	for _, svc := range services {
 		pinned[svc.Name] = svc.App != ""
@@ -161,6 +167,7 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, p auth.Principal) 
 			a.v.Teams = append(a.v.Teams, t)
 		}
 		a.v.Team = appTeams[name]
+		a.v.Criticality = appLevels[name]
 		sort.Strings(a.v.Teams)
 		v.Apps = append(v.Apps, *a.v)
 		v.Names = append(v.Names, name)
@@ -223,6 +230,25 @@ func (s *Server) appTeam(w http.ResponseWriter, r *http.Request, p auth.Principa
 	s.hub.Publish(p.Scope.WorkspaceID)
 	s.audit(ctx, p, "app.team", "app", app, "team", team, "services", itoa(n))
 	return back(w, r, "/apps", "notice", plural(n, "service", "services")+" of "+app+" now "+belongs(n)+" to "+team+"; services that appear in it later get it too.")
+}
+
+// appCriticality sets how much an application matters: its services without a level of their own take it.
+func (s *Server) appCriticality(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	ctx := r.Context()
+	app, raw := strings.TrimSpace(r.FormValue("app")), r.FormValue("criticality")
+	level := store.ParseCriticality(raw)
+	if app == "" || (level == "" && raw != "") {
+		return back(w, r, "/apps", "error", "Pick a criticality from the list.")
+	}
+	if err := s.store.SetAppCriticality(ctx, p.Scope, app, level); err != nil {
+		return err
+	}
+	s.hub.Publish(p.Scope.WorkspaceID)
+	s.audit(ctx, p, "app.criticality", "app", app, "criticality", level)
+	if level == "" {
+		return back(w, r, "/apps", "notice", app+" has no criticality now; its services are normal unless set otherwise.")
+	}
+	return back(w, r, "/apps", "notice", app+" is "+strings.ToLower(criticalityLabel(level))+" now: its services without their own criticality take it, and its remediation deadlines.")
 }
 
 func (s *Server) teams(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
@@ -403,6 +429,35 @@ func teamBrief(team string) string {
 	return "Brief the team " + team + " for this week: of the services it owns, what to upgrade first and why " +
 		"(exploited vulnerabilities, end of life, majors), any rollout stuck or service down, and what can wait. " +
 		"Keep it to a short to-do list with links."
+}
+
+// setServiceCriticality sets how much one service matters, from its page; empty leaves it to its labels and
+// applications.
+func (s *Server) setServiceCriticality(w http.ResponseWriter, r *http.Request, p auth.Principal) error {
+	ctx := r.Context()
+	name := r.PathValue("name")
+	path := "/services/" + url.PathEscape(name)
+	svc, err := s.store.GetServiceByName(ctx, p.Scope, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return nil
+	}
+	level := store.ParseCriticality(r.FormValue("criticality"))
+	if level == "" && r.FormValue("criticality") != "" {
+		return back(w, r, path, "error", "Pick a criticality from the list.")
+	}
+	if level == svc.Criticality {
+		return back(w, r, path, "notice", "Nothing changed.")
+	}
+	if err := s.store.SetServiceCriticality(ctx, p.Scope, svc.ID, level); err != nil {
+		return err
+	}
+	s.hub.Publish(p.Scope.WorkspaceID)
+	s.audit(ctx, p, "service.criticality", "service", name, "criticality", level)
+	if level == "" {
+		return back(w, r, path, "notice", name+" takes its criticality from its labels and applications again.")
+	}
+	return back(w, r, path, "notice", name+" is "+strings.ToLower(criticalityLabel(level))+" now: its remediation deadlines follow.")
 }
 
 // setServiceTeam gives one service a team from its page, or takes it out of its team when the name is empty.

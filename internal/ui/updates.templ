@@ -273,6 +273,9 @@ templ updateRow(it UpdateItem, canAck bool, ret string) {
 				if !it.Due.IsZero() {
 					<a class={ "badge", dueClass(it) } href="/security#deadlines" title={ "Remediation deadline (" + it.DueFor + "): " + it.Due.Format("2 Jan 2006") }>{ dueText(it) }</a>
 				}
+				if tag := criticalityTag(it.Criticality); tag != "" {
+					<span class={ "badge", criticalityBadge(it.Criticality) } title="How much the service matters, set on its page, its application or a goliash.criticality label: it picks the remediation deadlines">{ tag }</span>
+				}
 				for _, term := range it.Watched {
 					<a class="badge eol" href="/security#watches" title="A security watch covers it: its next release is announced at once">{ "watch: " + term }</a>
 				}

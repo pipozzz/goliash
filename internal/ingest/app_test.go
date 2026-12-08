@@ -6,6 +6,8 @@ package ingest
 import (
 	"strings"
 	"testing"
+
+	"github.com/pipozzz/goliash/internal/store"
 )
 
 func TestWorkloadApp(t *testing.T) {
@@ -72,6 +74,25 @@ func TestWorkloadTeam(t *testing.T) {
 			m[k] = v
 		}
 		if got := workloadTeam(m); got != want {
+			t.Errorf("%s: %q, want %q", labels, got, want)
+		}
+	}
+}
+
+func TestWorkloadCriticality(t *testing.T) {
+	for labels, want := range map[string]string{
+		"goliash.criticality=Critical":                          store.CriticalityCritical,
+		"goliash.dev/criticality=high":                          store.CriticalityHigh,
+		"goliash.criticality=bogus,goliash.dev/criticality=low": store.CriticalityLow,
+		"goliash.criticality=medium":                            store.CriticalityNormal,
+		"criticality=critical":                                  "",
+	} {
+		m := map[string]string{}
+		for _, kv := range strings.Split(labels, ",") {
+			k, v, _ := strings.Cut(kv, "=")
+			m[k] = v
+		}
+		if got := workloadCriticality(m); got != want {
 			t.Errorf("%s: %q, want %q", labels, got, want)
 		}
 	}

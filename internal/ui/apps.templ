@@ -7,6 +7,8 @@ import "net/url"
 
 import "strings"
 
+import "github.com/pipozzz/goliash/internal/store"
+
 templ AppsPage(v AppsView) {
 	@Layout(v.Base) {
 		<div class="head">
@@ -65,6 +67,10 @@ templ AppsPage(v AppsView) {
 									</form>
 								}
 							}
+							if a.Criticality != "" {
+								<span class="muted">· Criticality</span>
+								<span class={ "badge " + criticalityBadge(a.Criticality) }>{ criticalityLabel(a.Criticality) }</span>
+							}
 							if len(a.Teams) > 0 {
 								<span class="muted">· Team</span>
 								for _, t := range a.Teams {
@@ -106,6 +112,19 @@ templ AppsPage(v AppsView) {
 										<input name="team" data-combo="team-names" data-combo-new="Create team" placeholder="pick or type a team" aria-label={ "Team for " + a.Name } required/>
 									</label>
 									<button type="submit">Set team</button>
+								</form>
+								<form method="post" action="/apps/criticality" class="app-actions">
+									<input type="hidden" name="app" value={ a.Name }/>
+									<label class="grow">
+										<span class="hint">Criticality for its services without their own (picks their remediation deadlines)</span>
+										<select name="criticality" aria-label={ "Criticality of " + a.Name }>
+											<option value="" selected?={ a.Criticality == "" }>not set (normal)</option>
+											for _, level := range store.Criticalities {
+												<option value={ level } selected?={ a.Criticality == level }>{ criticalityLabel(level) }</option>
+											}
+										</select>
+									</label>
+									<button type="submit">Set criticality</button>
 								</form>
 							</details>
 						}

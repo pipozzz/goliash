@@ -97,6 +97,7 @@ type UpdateItem struct {
 	Servers                              []ServerLink  // the servers whose operating system the line is
 	HostFixes                            []HostFixLine // their packages with exploited vulnerabilities
 	Service, ServiceURL, App, Owner, Env string
+	Criticality                          string // how much its service matters; picks its deadlines
 	Running, Target, TargetURL           string
 	Jump, Behind, EOL                    string
 	Remedy                               string    // with no Target: what fixes its exploited vulnerability
@@ -297,7 +298,7 @@ func (s *Server) updatesView(r *http.Request, p auth.Principal) (UpdatesView, er
 			Env: u.Environment.Name, Running: u.Running, Target: u.Target, TargetURL: u.TargetURL, Jump: string(u.Jump),
 			Behind: u.Behind, EOL: u.EOL, EOLPassed: u.EOLPassed, Since: u.Since, Level: u.Urgency, On: strings.Join(u.On, ", "),
 			LevelLabel: versions.UrgencyLabels[u.Urgency], LevelClass: levelClasses[u.Urgency], Skip: nextVersion(u.Target),
-			Remedy: u.Remedy, Exploited: u.Exploited, Likely: u.Likely, Exposed: u.Exposed, Maintenance: u.Maintenance, MaintenanceOnly: u.MaintenanceOnly, Critical: u.Critical, Vulns: u.Vulns, SecurityFix: u.SecurityFix, Breaking: u.Breaking, Watched: watched[u.Service.ID],
+			Remedy: u.Remedy, Criticality: u.Criticality, Exploited: u.Exploited, Likely: u.Likely, Exposed: u.Exposed, Maintenance: u.Maintenance, MaintenanceOnly: u.MaintenanceOnly, Critical: u.Critical, Vulns: u.Vulns, SecurityFix: u.SecurityFix, Breaking: u.Breaking, Watched: watched[u.Service.ID],
 			Due: u.Due, DueFor: u.DueFor, ServiceID: u.Service.ID, EnvID: u.Environment.ID, Ticket: open[ticketKey(u.Service.ID, u.Environment.ID, u.App)],
 			TicketChannels: trackers, Path: u.Path, PathNote: u.PathNote, PRTarget: u.Target,
 			Risk: u.Risk, RiskWhy: riskWhy(u.Risk, u.RiskReasons), Trouble: u.Trouble,

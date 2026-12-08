@@ -760,6 +760,8 @@ type ServiceView struct {
 	Name        string
 	Owner       string
 	OwnerSource string // "" set by people, "label", "backstage", "codeowners" or "app" when Goliash set it
+	// Criticality is how much the service matters and where that comes from; it picks its remediation deadlines.
+	Criticality versions.Criticality
 	App         string // placed in this application by hand; empty: from its labels
 	Kind        string
 	Upstream    string

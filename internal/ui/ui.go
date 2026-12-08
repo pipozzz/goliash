@@ -174,6 +174,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("GET /services/{name}", s.page(v, s.service))
 	mux.Handle("POST /services/{name}/policy", s.page(m, s.savePolicy))
 	mux.Handle("POST /services/{name}/team", s.page(m, s.setServiceTeam))
+	mux.Handle("POST /services/{name}/criticality", s.page(m, s.setServiceCriticality))
 	mux.Handle("POST /services/team", s.page(m, s.setServicesTeam))
 	mux.Handle("POST /services/{name}/gitops/pr", s.page(m, s.openGitOpsPR))
 	mux.Handle("POST /updates/prs", s.page(m, s.openBulkPRs))
@@ -217,6 +218,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle("GET /apps", s.page(v, s.apps))
 	mux.Handle("POST /apps/rename", s.page(m, s.renameApp))
 	mux.Handle("POST /apps/team", s.page(m, s.appTeam))
+	mux.Handle("POST /apps/criticality", s.page(m, s.appCriticality))
 	mux.Handle("GET /teams", s.page(v, s.teams))
 	mux.Handle("POST /teams/rename", s.page(m, s.renameTeam))
 	mux.Handle("POST /teams/notify", s.page(m, s.notifyTeam))
@@ -788,6 +790,9 @@ func (s *Server) service(w http.ResponseWriter, r *http.Request, p auth.Principa
 			}
 		}
 		sort.Strings(v.TeamNames)
+	}
+	if own, err := s.store.ListServiceInstances(ctx, p.Scope, svc.ID); err == nil {
+		v.Criticality, _ = versions.ServiceCriticality(ctx, s.store, p.Scope, svc, own)
 	}
 	ref := o.Refs[svc.ID]
 	v.RefRepo = ref.Repo

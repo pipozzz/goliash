@@ -105,10 +105,39 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 		return back(w, r, page, "error", "Pick the days from the lists.")
 	}
 	rem := store.Remediation{Exploited: exploited, Security: security, EOL: eol, Approval: r.FormValue("approval") == "on"}
+	// The other levels: an empty choice takes a normal service's days.
+	tierDays := func(name string) (*int, bool) {
+		v := r.FormValue(name)
+		if v == "" {
+			return nil, true
+		}
+		n, ok := days(name)
+		return &n, ok
+	}
+	for _, level := range store.Criticalities {
+		if level == store.CriticalityNormal {
+			continue
+		}
+		var t store.TierDays
+		var ok1, ok2, ok3 bool
+		t.Exploited, ok1 = tierDays(level + "_exploited")
+		t.Security, ok2 = tierDays(level + "_security")
+		t.EOL, ok3 = tierDays(level + "_eol")
+		if !ok1 || !ok2 || !ok3 {
+			return back(w, r, page, "error", "Pick the days from the lists.")
+		}
+		if t.Exploited != nil || t.Security != nil || t.EOL != nil {
+			if rem.Tiers == nil {
+				rem.Tiers = map[string]store.TierDays{}
+			}
+			rem.Tiers[level] = t
+		}
+	}
 	if err := s.store.SetRemediation(r.Context(), p.Scope, rem); err != nil {
 		return err
 	}
-	s.audit(r.Context(), p, "workspace.deadlines", "exploited", strconv.Itoa(exploited), "security", strconv.Itoa(security), "eol", strconv.Itoa(eol), "approval", strconv.FormatBool(rem.Approval))
+	s.audit(r.Context(), p, "workspace.deadlines", "exploited", strconv.Itoa(exploited), "security", strconv.Itoa(security), "eol", strconv.Itoa(eol), "approval", strconv.FormatBool(rem.Approval),
+		"tiers", strings.Join(deadlineSummary(rem), "; "))
 	if !rem.Any() {
 		return back(w, r, page, "notice", "Saved, with no remediation deadlines.")
 	}
@@ -141,6 +170,115 @@ func (s *Server) dueCounts(ctx context.Context, sc store.Scope) (overdue, soon i
 }
 
 // deadlineLabel names a deadline choice: "7 days", "none".
+// criticalityLabel names a level as the pages show it.
+func criticalityLabel(level string) string {
+	switch level {
+	case store.CriticalityCritical:
+		return "Critical"
+	case store.CriticalityHigh:
+		return "High"
+	case store.CriticalityLow:
+		return "Low"
+	}
+	return "Normal"
+}
+
+// criticalityBadge is the badge class of a level: the more critical, the louder.
+func criticalityBadge(level string) string {
+	switch level {
+	case store.CriticalityCritical:
+		return "eol"
+	case store.CriticalityHigh:
+		return "warn"
+	}
+	return "neutral"
+}
+
+// criticalityTag marks a critical or high service on an update ("critical service"); "" for the others.
+func criticalityTag(level string) string {
+	if level == store.CriticalityCritical || level == store.CriticalityHigh {
+		return strings.ToLower(criticalityLabel(level)) + " service"
+	}
+	return ""
+}
+
+// criticalityFrom says where a level the service was not given by hand comes from: "(from its labels)".
+func criticalityFrom(c versions.Criticality) string {
+	switch c.Source {
+	case "label":
+		return "(from its labels)"
+	case "app":
+		return "(from " + c.App + ")"
+	}
+	return ""
+}
+
+// criticalityAuto is the choice that leaves a service's level to its labels and applications, saying what that
+// gives now: "Normal (default)", "High (from its labels)"; "Automatic" while one is set by hand.
+func criticalityAuto(c versions.Criticality) string {
+	if c.Source == "service" {
+		return "Automatic"
+	}
+	if from := criticalityFrom(c); from != "" {
+		return criticalityLabel(c.Level) + " " + from
+	}
+	return criticalityLabel(c.Level) + " (default)"
+}
+
+// deadlineRow is one level's line in the deadlines form: the choice of each select, "" taking a normal service's.
+type deadlineRow struct {
+	Level, Label             string
+	Exploited, Security, EOL string
+	Normal                   bool // the normal level, whose days the others fall back to
+}
+
+// deadlineRows are the deadlines form's lines, most critical first.
+func deadlineRows(r store.Remediation) []deadlineRow {
+	val := func(p *int) string {
+		if p == nil {
+			return ""
+		}
+		return itoa(*p)
+	}
+	var out []deadlineRow
+	for _, level := range store.Criticalities {
+		row := deadlineRow{Level: level, Label: criticalityLabel(level)}
+		if level == store.CriticalityNormal {
+			row.Normal = true
+			row.Exploited, row.Security, row.EOL = itoa(r.Exploited), itoa(r.Security), itoa(r.EOL)
+		} else {
+			t := r.Tiers[level]
+			row.Exploited, row.Security, row.EOL = val(t.Exploited), val(t.Security), val(t.EOL)
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// tierField names a deadlines form select: the normal level's keep their old names.
+func tierField(row deadlineRow, reason string) string {
+	if row.Normal {
+		return reason
+	}
+	return row.Level + "_" + reason
+}
+
+// deadlineSummary says the deadlines in force, a line per level when levels differ.
+func deadlineSummary(r store.Remediation) []string {
+	line := func(d store.Days) string {
+		return "exploited vulnerability: " + deadlineLabel(d.Exploited) + " · security fix: " + deadlineLabel(d.Security) +
+			" · end of life: " + deadlineLabel(d.EOL)
+	}
+	if !r.Tiered() {
+		return []string{line(r.For(store.CriticalityNormal))}
+	}
+	var out []string
+	for _, level := range store.Criticalities {
+		out = append(out, criticalityLabel(level)+" — "+line(r.For(level)))
+	}
+	return out
+}
+
 func deadlineLabel(days int) string {
 	if days == 0 {
 		return "none"

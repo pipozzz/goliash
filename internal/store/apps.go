@@ -58,6 +58,16 @@ func (s *Store) RenameApp(ctx context.Context, sc Scope, name, to string) error 
 			to, sc.OrgID, sc.WorkspaceID, name); err != nil {
 			return err
 		}
+		// So does its criticality, the same way.
+		if _, err := s.exec(ctx, tx, `DELETE FROM app_criticality WHERE org_id = ? AND workspace_id = ? AND app = ?
+			AND EXISTS (SELECT 1 FROM app_criticality c WHERE c.workspace_id = app_criticality.workspace_id AND c.app = ?)`,
+			sc.OrgID, sc.WorkspaceID, name, to); err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE app_criticality SET app = ? WHERE org_id = ? AND workspace_id = ? AND app = ?`,
+			to, sc.OrgID, sc.WorkspaceID, name); err != nil {
+			return err
+		}
 		_, err := s.exec(ctx, tx, `INSERT INTO app_names (org_id, workspace_id, name, shown_as, created_at) VALUES (?, ?, ?, ?, ?)`,
 			sc.OrgID, sc.WorkspaceID, name, to, s.now())
 		return err
