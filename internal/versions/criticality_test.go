@@ -5,6 +5,7 @@ package versions
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +194,34 @@ func TestJumpDeadlinesAndCooldown(t *testing.T) {
 	o.ReleaseSecurity = map[string]string{"svc|2.0.0": "CVE-2"}
 	if !UpgradeCools(o, "svc", "1.4.2", "2.0.0", 3, now).IsZero() {
 		t.Error("a security release waited")
+	}
+}
+
+// Within an urgency, the more critical service comes first, then the sooner deadline; exposure raises a level by
+// one when the workspace asks for it.
+func TestCriticalityOrderAndExposure(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
+	us := []Update{
+		{Service: store.Service{Name: "a"}, Urgency: UrgencyMinor, Criticality: store.CriticalityNormal, Due: day("2026-01-05")},
+		{Service: store.Service{Name: "b"}, Urgency: UrgencyMinor, Criticality: store.CriticalityNormal},
+		{Service: store.Service{Name: "c"}, Urgency: UrgencyMinor, Criticality: store.CriticalityNormal, Due: day("2026-01-02")},
+		{Service: store.Service{Name: "d"}, Urgency: UrgencyMinor, Criticality: store.CriticalityCritical},
+		{Service: store.Service{Name: "e"}, Urgency: UrgencySecurity, Criticality: store.CriticalityLow},
+	}
+	sortUpdates(us)
+	var got []string
+	for _, u := range us {
+		got = append(got, u.Service.Name)
+	}
+	if strings.Join(got, "") != "edcab" {
+		t.Errorf("order %v", got)
+	}
+	for in, want := range map[string]string{
+		store.CriticalityLow: store.CriticalityNormal, store.CriticalityNormal: store.CriticalityHigh, "": store.CriticalityHigh,
+		store.CriticalityHigh: store.CriticalityCritical, store.CriticalityCritical: store.CriticalityCritical,
+	} {
+		if s := store.Stricter(in); s != want {
+			t.Errorf("Stricter(%q) = %q, want %q", in, s, want)
+		}
 	}
 }

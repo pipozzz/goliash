@@ -72,7 +72,7 @@ func (s *Server) vmReportCSV(w http.ResponseWriter, r *http.Request, p auth.Prin
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="goliash-vulnerability-management-`+month.Format("2006-01")+`.csv"`)
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"service", "owner", "from", "to", "behind_since", "deployed", "days_to_patch", "security_fix", "within_deadline", "pull_request", "pr_opened", "pr_opened_by", "pr_merged"})
+	_ = cw.Write([]string{"service", "owner", "from", "to", "behind_since", "deployed", "days_to_patch", "security_fix", "within_deadline", "pull_request", "pr_opened", "pr_opened_by", "pr_merged", "criticality", "deadline_days"})
 	for _, u := range rep.Upgrades {
 		in := ""
 		if u.InTime != nil {
@@ -85,7 +85,7 @@ func (s *Server) vmReportCSV(w http.ResponseWriter, r *http.Request, p auth.Prin
 		_ = cw.Write(append([]string{
 			u.Service, u.Owner, u.From, u.To, u.BehindSince.UTC().Format(time.DateOnly), u.At.UTC().Format(time.DateOnly),
 			strconv.Itoa(u.Days), u.SecurityFix, in,
-		}, pr...))
+		}, append(pr, u.Criticality, strconv.Itoa(u.Deadline))...))
 	}
 	cw.Flush()
 	return cw.Error()
@@ -97,6 +97,26 @@ func slaText(r versions.VMReport) string {
 		return itoa(p) + " %"
 	}
 	return "—"
+}
+
+// levelSLA is a level's security fixes in time, "3 of 4 (75 %)", or a dash when none had a deadline.
+func levelSLA(l versions.VMLevel) string {
+	if p := l.SLAPercent(); p >= 0 {
+		return itoa(l.InTime) + " of " + itoa(l.Deadlined) + " (" + itoa(p) + " %)"
+	}
+	return "—"
+}
+
+// policyNotes says what else the policy holds besides days: the exposure rule and the minimum release age.
+func policyNotes(p store.Remediation) string {
+	var parts []string
+	if p.ExposedStricter {
+		parts = append(parts, "Services exposed outside their cluster or host count one level more critical.")
+	}
+	if p.MinAge > 0 {
+		parts = append(parts, "New releases wait "+plural(p.MinAge, "day", "days")+" before they are proposed, unless they fix vulnerabilities.")
+	}
+	return strings.Join(parts, " ")
 }
 
 // inTimeText says whether an upgrade met its security-fix deadline.

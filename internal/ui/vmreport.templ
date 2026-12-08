@@ -5,6 +5,8 @@ package ui
 
 import "strings"
 
+import "github.com/pipozzz/goliash/internal/store"
+
 templ VMReportPage(v VMReportView) {
 	@Layout(v.Base) {
 		<div class="head">
@@ -23,11 +25,40 @@ templ VMReportPage(v VMReportView) {
 		</div>
 		<section class="panel" id="policy">
 			<div class="panel-head"><h2>Remediation policy</h2>@panelInfo("The deadlines this workspace set for deploying a fix, counted from when the fixing release came out. Admins change them on the Security page.")</div>
-			<div class="report-stats">
-				<div><strong>{ policyDays(v.Policy.Exploited) }</strong><span>exploited in the wild</span></div>
-				<div><strong>{ policyDays(v.Policy.Security) }</strong><span>other security fixes</span></div>
-				<div><strong>{ policyDays(v.Policy.EOL) }</strong><span>after end of life</span></div>
-			</div>
+			if v.Policy.Tiered() {
+				<div class="scroll" tabindex="0">
+					<table>
+						<thead><tr><th>Criticality</th><th>Exploited in the wild</th><th>Other security fixes</th><th>After end of life</th><th>Patch</th><th>Minor</th><th>Major</th></tr></thead>
+						<tbody>
+							for _, level := range store.Criticalities {
+								<tr>
+									<td><strong>{ criticalityLabel(level) }</strong></td>
+									<td>{ policyDays(v.Policy.For(level).Exploited) }</td>
+									<td>{ policyDays(v.Policy.For(level).Security) }</td>
+									<td>{ policyDays(v.Policy.For(level).EOL) }</td>
+									<td>{ policyDays(v.Policy.For(level).Patch) }</td>
+									<td>{ policyDays(v.Policy.For(level).Minor) }</td>
+									<td>{ policyDays(v.Policy.For(level).Major) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			} else {
+				<div class="report-stats">
+					<div><strong>{ policyDays(v.Policy.Exploited) }</strong><span>exploited in the wild</span></div>
+					<div><strong>{ policyDays(v.Policy.Security) }</strong><span>other security fixes</span></div>
+					<div><strong>{ policyDays(v.Policy.EOL) }</strong><span>after end of life</span></div>
+					if v.Policy.Patch > 0 || v.Policy.Minor > 0 || v.Policy.Major > 0 {
+						<div><strong>{ policyDays(v.Policy.Patch) }</strong><span>newer patch release</span></div>
+						<div><strong>{ policyDays(v.Policy.Minor) }</strong><span>newer minor release</span></div>
+						<div><strong>{ policyDays(v.Policy.Major) }</strong><span>newer major release</span></div>
+					}
+				</div>
+			}
+			if policyNotes(v.Policy) != "" {
+				<p class="panel-body muted">{ policyNotes(v.Policy) }</p>
+			}
 		</section>
 		<section class="panel" id="month">
 			<div class="panel-head"><h2>The month</h2>@panelInfo("Upgrades deployed to production during the month, and how long each version ran behind its fix")</div>
@@ -52,6 +83,27 @@ templ VMReportPage(v VMReportView) {
 				</div>
 			}
 		</section>
+		if len(v.Levels) > 0 {
+			<section class="panel" id="levels">
+				<div class="panel-head"><h2>By criticality</h2>@panelInfo("Upgrades deployed to production, by their service's criticality as the report is made, and how its security fixes kept to that level's deadline")</div>
+				<div class="scroll" tabindex="0">
+					<table>
+						<thead><tr><th>Criticality</th><th>Security fix deadline</th><th class="num">Upgrades</th><th class="num">Security fixes</th><th class="num">In time</th></tr></thead>
+						<tbody>
+							for _, l := range v.Levels {
+								<tr>
+									<td><strong>{ criticalityLabel(l.Level) }</strong></td>
+									<td>{ policyDays(l.Days.Security) }</td>
+									<td class="num">{ itoa(l.Upgrades) }</td>
+									<td class="num">{ itoa(l.Security) }</td>
+									<td class="num">{ levelSLA(l) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		}
 		<section class="panel" id="upgrades">
 			<div class="panel-head"><h2>Upgrades</h2>@panelInfo("Each upgrade deployed to production: the version it replaced, when the first newer release came out, and the deploy")</div>
 			if len(v.Upgrades) == 0 {
@@ -63,7 +115,12 @@ templ VMReportPage(v VMReportView) {
 						<tbody>
 							for _, u := range v.Upgrades {
 								<tr>
-									<td><strong>{ u.Service }</strong></td>
+									<td>
+										<strong>{ u.Service }</strong>
+										if u.Criticality == store.CriticalityCritical || u.Criticality == store.CriticalityHigh {
+											<div class="targets">{ strings.ToLower(criticalityLabel(u.Criticality)) }</div>
+										}
+									</td>
 									<td>{ orDash(u.Owner) }</td>
 									<td class="mono">{ u.From } → { u.To }</td>
 									<td>{ u.BehindSince.Format("2 Jan") }</td>
@@ -108,8 +165,8 @@ templ VMReportPage(v VMReportView) {
 									<td class="num">{ itoa(t.Median) }</td>
 									<td class="num">{ itoa(t.Security) }</td>
 									<td class="num">
-										if t.Security > 0 && v.Policy.Security > 0 {
-											{ itoa(t.InTime) }
+										if t.Deadlined > 0 {
+											{ itoa(t.InTime) + " of " + itoa(t.Deadlined) }
 										} else {
 											—
 										}

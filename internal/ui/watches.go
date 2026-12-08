@@ -123,7 +123,7 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 	}
 	rem := store.Remediation{
 		Exploited: exploited, Security: security, EOL: eol, Patch: patch, Minor: minor, Major: major,
-		MinAge: minAge, Approval: r.FormValue("approval") == "on",
+		MinAge: minAge, Approval: r.FormValue("approval") == "on", ExposedStricter: r.FormValue("exposed_stricter") == "on",
 	}
 	// The other levels: an empty choice takes a normal service's days.
 	tierDays := func(name string) (*int, bool) {
@@ -160,7 +160,7 @@ func (s *Server) setDeadlines(w http.ResponseWriter, r *http.Request, p auth.Pri
 		return err
 	}
 	s.audit(r.Context(), p, "workspace.deadlines", "exploited", strconv.Itoa(exploited), "security", strconv.Itoa(security), "eol", strconv.Itoa(eol),
-		"patch", strconv.Itoa(patch), "minor", strconv.Itoa(minor), "major", strconv.Itoa(major), "min_age", strconv.Itoa(minAge), "approval", strconv.FormatBool(rem.Approval),
+		"patch", strconv.Itoa(patch), "minor", strconv.Itoa(minor), "major", strconv.Itoa(major), "min_age", strconv.Itoa(minAge), "exposed_stricter", strconv.FormatBool(rem.ExposedStricter), "approval", strconv.FormatBool(rem.Approval),
 		"tiers", strings.Join(deadlineSummary(rem), "; "))
 	if !rem.Any() && rem.MinAge == 0 {
 		return back(w, r, page, "notice", "Saved, with no remediation deadlines.")
@@ -218,12 +218,16 @@ func criticalityBadge(level string) string {
 	return "neutral"
 }
 
-// criticalityTag marks a critical or high service on an update ("critical service"); "" for the others.
-func criticalityTag(level string) string {
-	if level == store.CriticalityCritical || level == store.CriticalityHigh {
-		return strings.ToLower(criticalityLabel(level)) + " service"
+// criticalityTag marks a critical or high service on an update ("critical service", "high: exposed" when its
+// exposure raised it there); "" for the others.
+func criticalityTag(level string, raised bool) string {
+	if level != store.CriticalityCritical && level != store.CriticalityHigh {
+		return ""
 	}
-	return ""
+	if raised {
+		return strings.ToLower(criticalityLabel(level)) + ": exposed"
+	}
+	return strings.ToLower(criticalityLabel(level)) + " service"
 }
 
 // criticalityFrom says where a level the service was not given by hand comes from: "(from its labels)".

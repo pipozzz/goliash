@@ -77,7 +77,12 @@ A service's criticality comes from, first to last:
 4. otherwise it is normal.
 
 Where several workloads or applications disagree, the most critical counts, so a deadline is never looser than
-someone asked for. Updates marks a *critical service* or *high service* next to its deadline.
+someone asked for. Updates marks a *critical service* or *high service* next to its deadline, and within the same
+urgency puts the more critical service first, then the sooner deadline; Today follows the same order.
+
+**Exposed services are one level more critical** (a checkbox under the table) raises a service that can be reached
+from outside its cluster or host ([exposed to the outside](#exposed-to-the-outside)) by one level: a normal one gets a high service's deadlines,
+a high one a critical's. Updates then says *high: exposed*.
 
 ### Deadlines for any newer release
 
@@ -743,7 +748,8 @@ The page shows the last environment (production) by default; *Every environment*
 - **Monthly report** (`/security/report`, also in the command palette) is one month of vulnerability management,
   made to hand to an auditor for NIS2 (Article 21), ISO 27001 (A.8.8), SOC 2 (CC7.1) or DORA: the remediation
   deadlines in force, production's posture at the month's end, every upgrade deployed with its time to patch and
-  whether its security fix met the deadline (the *security fixes in time* share), the pull request that brought it
+  whether its security fix met the deadline of its service's criticality (the *security fixes in time* share; with
+  levels, a **By criticality** table gives each level's share), the pull request that brought it
   (who asked for it, when it was opened and merged: the trail from *the fix came out* to *it runs in production*;
   for an upgrade Goliash did not open, Renovate's or a person's, the pull request the forge says merged the commit
   the Argo CD or Flux application had synced when the version came up, when a

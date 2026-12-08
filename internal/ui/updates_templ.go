@@ -1590,7 +1590,7 @@ func updateRow(it UpdateItem, canAck bool, ret string) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		if tag := criticalityTag(it.Criticality); tag != "" {
+		if tag := criticalityTag(it.Criticality, it.Raised); tag != "" {
 			{
 				templ_7745c5c3_ElementWriter := templ_7745c5c3_Buffer
 				templ_7745c5c3_Buffer := templ.GetBuffer()

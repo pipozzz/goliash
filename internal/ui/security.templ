@@ -559,6 +559,9 @@ templ deadlinesPanel(v SecurityView) {
 					if !v.Deadlines.Tiered() {
 						{ upperFirst(deadlineSummary(v.Deadlines)[0]) + ". " }
 					}
+					if v.Deadlines.ExposedStricter {
+						{ "Exposed services count one level more critical. " }
+					}
 					if v.Deadlines.MinAge > 0 {
 						{ "New releases wait " + plural(v.Deadlines.MinAge, "day", "days") + " before they are proposed. " }
 					}
@@ -604,6 +607,10 @@ templ deadlinesPanel(v SecurityView) {
 							<option value={ itoa(d) } selected?={ d == v.Deadlines.MinAge }>{ minAgeLabel(d) }</option>
 						}
 					</select>
+				</label>
+				<label class="check" title="A service reachable from outside its cluster or host (ingress, load balancer, public IP) gets the deadlines of the next more critical level: normal ones a high service's, high ones a critical's">
+					<input type="checkbox" name="exposed_stricter" checked?={ v.Deadlines.ExposedStricter }/>
+					Exposed services are one level more critical
 				</label>
 				<label class="check" title="A member's acknowledgement then needs a reason, ends within 90 days, and quiets nothing until an admin approves it">
 					<input type="checkbox" name="approval" checked?={ v.Deadlines.Approval }/>

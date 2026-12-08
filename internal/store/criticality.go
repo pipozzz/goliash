@@ -62,6 +62,17 @@ func MoreCritical(a, b string) string {
 	return a
 }
 
+// Stricter is the next more critical level: low gives normal, normal (or unset) high, high and critical critical.
+func Stricter(c string) string {
+	switch c {
+	case CriticalityLow:
+		return CriticalityNormal
+	case CriticalityHigh, CriticalityCritical:
+		return CriticalityCritical
+	}
+	return CriticalityHigh
+}
+
 // SetServiceCriticality gives a service its level by hand; "" leaves it to its labels and applications.
 func (s *Store) SetServiceCriticality(ctx context.Context, sc Scope, id, criticality string) error {
 	res, err := s.exec(ctx, s.db, `UPDATE services SET criticality = ? WHERE org_id = ? AND workspace_id = ? AND id = ?`,

@@ -276,7 +276,7 @@ templ updateRow(it UpdateItem, canAck bool, ret string) {
 				if !it.CoolsUntil.IsZero() {
 					<a class="badge neutral" href="/security#deadlines" title="Younger than the workspace's minimum release age: no deadline and no automatic pull request until then">{ "waits until " + it.CoolsUntil.Format("2 Jan") }</a>
 				}
-				if tag := criticalityTag(it.Criticality); tag != "" {
+				if tag := criticalityTag(it.Criticality, it.Raised); tag != "" {
 					<span class={ "badge", criticalityBadge(it.Criticality) } title="How much the service matters, set on its page, its application or a goliash.criticality label: it picks the remediation deadlines">{ tag }</span>
 				}
 				for _, term := range it.Watched {

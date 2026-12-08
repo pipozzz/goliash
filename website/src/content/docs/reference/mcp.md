@@ -23,7 +23,7 @@ goliash token create -name assistant -role member -expires 90d  # also acknowled
 | `matrix` | What runs where, filtered by service or environment, now or at a past time |
 | `service` | One service: versions per environment, newest upstream release, open drift |
 | `drifts` | What needs attention: env, upstream, inconsistent, declared, eol |
-| `updates` | What to upgrade, most urgent first: running → target version, release notes and why; filter by owner, environment or urgency |
+| `updates` | What to upgrade, most urgent first: running → target version, release notes and why, deadline and criticality; filter by owner, environment, urgency or criticality |
 | `release_notes` | What changed between two versions of a service: the release notes in between, from its GitHub or GitLab releases |
 | `changes` | What changed: recently (default: last 24 hours), or in a window of the past (`since` and `before` as times) |
 | `promotions` | What waits for the next environment, with the releases it brings, the vulnerabilities it fixes and brings, and the packages it brings under demanding licenses |

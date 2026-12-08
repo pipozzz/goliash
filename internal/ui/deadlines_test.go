@@ -169,7 +169,7 @@ func TestJumpDeadlinesForm(t *testing.T) {
 	_ = e.ui.checker.EvaluateDrift(ctx, e.ws.Scope())
 	form := url.Values{
 		"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "patch": {"14"}, "minor": {"60"}, "major": {"365"},
-		"critical_patch": {"7"}, "low_minor": {"0"}, "min_age": {"3"},
+		"critical_patch": {"7"}, "low_minor": {"0"}, "min_age": {"3"}, "exposed_stricter": {"on"},
 	}
 	if code, _, _ := post(t, admin, e.srv.URL+"/security/deadlines", url.Values{"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "min_age": {"5"}}); code >= 400 {
 		t.Fatalf("odd age: %d", code)
@@ -182,11 +182,21 @@ func TestJumpDeadlinesForm(t *testing.T) {
 	if d := rem.For(store.CriticalityCritical); d.Patch != 7 || d.Minor != 60 || d.Major != 365 || rem.MinAge != 3 {
 		t.Fatalf("critical %+v, min age %d", d, rem.MinAge)
 	}
-	if d := rem.For(store.CriticalityLow); d.Minor != 0 || d.Patch != 14 {
-		t.Fatalf("low %+v", d)
+	if d := rem.For(store.CriticalityLow); d.Minor != 0 || d.Patch != 14 || !rem.ExposedStricter {
+		t.Fatalf("low %+v, exposed stricter %v", d, rem.ExposedStricter)
+	}
+	// The monthly report shows the deadlines per level and the rules besides days.
+	code, report := get(t, viewer, e.srv.URL+"/security/report", nil)
+	for _, want := range []string{"<th>Criticality</th><th>Exploited in the wild</th>", "count one level more critical", "New releases wait 3 days"} {
+		if code != 200 || !strings.Contains(report, want) {
+			t.Errorf("report (%d) misses %q", code, want)
+		}
+	}
+	if _, body := get(t, viewer, e.srv.URL+"/security/report.csv", nil); !strings.Contains(body, ",criticality,deadline_days") {
+		t.Errorf("report CSV header %q", strings.SplitN(body, "\n", 2)[0])
 	}
 	_, page := get(t, viewer, e.srv.URL+"/security", nil)
-	for _, want := range []string{"New releases wait 3 days", "Critical — exploited vulnerability: 7 days · security fix: 30 days · end of life: 30 days · patch: 7 days · minor: 60 days · major: 365 days"} {
+	for _, want := range []string{"New releases wait 3 days", "Exposed services count one level more critical", "Critical — exploited vulnerability: 7 days · security fix: 30 days · end of life: 30 days · patch: 7 days · minor: 60 days · major: 365 days"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Security page misses %q", want)
 		}
