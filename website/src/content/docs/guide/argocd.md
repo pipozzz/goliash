@@ -150,6 +150,9 @@ wherever else it ran, Goliash does not open it by itself, and its line on
 the notes. An upgrade that has to go through [stops](/guide/versions/#updates) (Kubernetes one minor at a time) is
 opened to its first stop.
 
+With a [minimum release age](/guide/security/#minimum-release-age) set on the Security page, a release younger than
+that is not opened by itself until it is old enough, unless a release on the way fixes vulnerabilities.
+
 Review and merge it as any change; Argo CD deploys it. Goliash never merges, never pushes to the branch an
 application follows, and offers only the release the policy accepts. An image pinned by digest is left for you
 (the new digest has to come with it).

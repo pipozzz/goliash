@@ -76,6 +76,13 @@ type Update struct {
 	ExploitedSince time.Time
 	// SecuritySince is when Goliash found the first release up to Target that fixes vulnerabilities.
 	SecuritySince time.Time
+	// JumpSince is when the first release up to Target of each jump from Running (patch, minor, major) came out.
+	JumpSince map[Jump]time.Time
+	// TargetAt is when Target came out (published, else found by Goliash); zero when not known.
+	TargetAt time.Time
+	// CoolsUntil is set while Target is younger than the workspace's minimum release age and nothing urgent asks
+	// for it: the upgrade waits until then, with no deadline and no automatic pull request.
+	CoolsUntil time.Time
 	// Due is the remediation deadline the workspace set for its most pressing reason (DueFor); zero without one.
 	Due    time.Time
 	DueFor string
@@ -196,6 +203,8 @@ func Updates(o Overview, acks []store.Ack, now time.Time) []Update {
 			u.TargetURL = o.ReleaseURL[k.svc+"|"+u.Target]
 			u.SecurityFix = securityUpTo(o, k.svc, u.Running, u.Target)
 			u.SecuritySince = securitySince(o, k.svc, u.Running, u.Target)
+			u.JumpSince = jumpSince(o, k.svc, u.Running, u.Target)
+			u.TargetAt = o.ReleaseAt[k.svc][u.Target]
 			u.Breaking = breakingUpTo(o, k.svc, u.Running, u.Target)
 			repo := o.Refs[k.svc].Repo
 			if u.Path = UpgradePath(repo, u.Running, u.Target, o.Released[k.svc]); u.Path != nil {
@@ -418,8 +427,11 @@ func loadUpdates(ctx context.Context, st *store.Store, sc store.Scope, o Overvie
 	if aerr == nil {
 		us = withCriticality(ctx, st, sc, us, active)
 	}
-	if r, err := st.Remediation(ctx, sc); err == nil && r.Any() {
-		us = WithDeadlines(us, r)
+	if r, err := st.Remediation(ctx, sc); err == nil {
+		us = WithCooldown(us, r.MinAge, now)
+		if r.Any() {
+			us = WithDeadlines(us, r)
+		}
 	}
 	if aerr == nil {
 		us = WithRisk(us, active)

@@ -832,8 +832,10 @@ paths:
                       items: { type: string }
                       description: "What the releases up to target say breaks, quoted from their notes, oldest first: \"2.0.0: Removed support for PostgreSQL 12\"."
                     due: { type: string, format: date, description: "The remediation deadline the workspace set for its most pressing reason (Security page), when it set one." }
-                    due_for: { type: string, enum: ["exploited vulnerability", "security fix", "end of life"] }
+                    due_for: { type: string, enum: ["exploited vulnerability", "security fix", "end of life", "patch release", "minor release", "major release"] }
                     days_left: { type: integer, description: "Days until due: negative once past." }
+                    criticality: { type: string, enum: [critical, high, normal, low], description: "How much the service matters: its page, a goliash.criticality label or its application; it picks the deadlines." }
+                    waits_until: { type: string, format: date, description: "The target is younger than the workspace's minimum release age and nothing urgent asks for it: no deadline and no automatic pull request until then." }
                     exploited:
                       type: array
                       items: { type: string }

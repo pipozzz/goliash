@@ -41,6 +41,8 @@ type Overview struct {
 	ReleaseSecurity map[string]string
 	// ReleaseSecurityAt maps service ID + "|" + version to when Goliash found that release fixing vulnerabilities.
 	ReleaseSecurityAt map[string]time.Time
+	// ReleaseAt maps service ID, then version, to when that release came out: published, else found by Goliash.
+	ReleaseAt map[string]map[string]time.Time
 	// ReleaseBreaking maps service ID + "|" + version to what that release's notes say breaks.
 	ReleaseBreaking map[string]string
 	// Released lists each service's known releases, by service ID: the stops of an upgrade path.
@@ -151,6 +153,7 @@ func loadOverview(ctx context.Context, st *store.Store, sc store.Scope) (Overvie
 		ReleaseBreaking:   map[string]string{},
 		Released:          map[string][]string{},
 		ReleaseSecurityAt: map[string]time.Time{},
+		ReleaseAt:         map[string]map[string]time.Time{},
 	}
 	services, err := st.ListServices(ctx, sc)
 	if err != nil {
@@ -289,16 +292,20 @@ func loadUpstreams(ctx context.Context, st *store.Store, sc store.Scope, o *Over
 		releases := all[id]
 		var tags []string
 		for _, r := range releases {
-			if at != nil {
-				out := r.DiscoveredAt
-				if !r.PublishedAt.IsZero() {
-					out = r.PublishedAt
-				}
-				if out.After(*at) {
-					continue
-				}
+			out := r.DiscoveredAt
+			if !r.PublishedAt.IsZero() {
+				out = r.PublishedAt
+			}
+			if at != nil && out.After(*at) {
+				continue
 			}
 			tags = append(tags, r.Version)
+			if o.ReleaseAt != nil {
+				if o.ReleaseAt[id] == nil {
+					o.ReleaseAt[id] = map[string]time.Time{}
+				}
+				o.ReleaseAt[id][r.Version] = out
+			}
 			if r.ChangelogURL != "" {
 				o.ReleaseURL[id+"|"+r.Version] = r.ChangelogURL
 			}

@@ -559,6 +559,9 @@ templ deadlinesPanel(v SecurityView) {
 					if !v.Deadlines.Tiered() {
 						{ upperFirst(deadlineSummary(v.Deadlines)[0]) + ". " }
 					}
+					if v.Deadlines.MinAge > 0 {
+						{ "New releases wait " + plural(v.Deadlines.MinAge, "day", "days") + " before they are proposed. " }
+					}
 					if v.Overdue > 0 {
 						<a class="badge eol" href="/updates?due=over">{ plural(v.Overdue, "upgrade", "upgrades") + " past deadline" }</a>
 					} else {
@@ -577,7 +580,7 @@ templ deadlinesPanel(v SecurityView) {
 				<div class="scroll" tabindex="0">
 					<table class="deadline-table">
 						<thead>
-							<tr><th>Criticality</th><th>Exploited vulnerability</th><th>Security fix</th><th>End of life</th></tr>
+							<tr><th>Criticality</th><th>Exploited vulnerability</th><th>Security fix</th><th>End of life</th><th title="Any newer patch release, from when the first came out">Patch</th><th title="Any newer minor release, from when the first came out">Minor</th><th title="Any newer major release, from when the first came out">Major</th></tr>
 						</thead>
 						<tbody>
 							for _, row := range deadlineRows(v.Deadlines) {
@@ -586,11 +589,22 @@ templ deadlinesPanel(v SecurityView) {
 									<td>@tierSelect(row, "exploited", row.Exploited, "Exploited vulnerability")</td>
 									<td>@tierSelect(row, "security", row.Security, "Security fix")</td>
 									<td>@tierSelect(row, "eol", row.EOL, "End of life")</td>
+									<td>@tierSelect(row, "patch", row.Patch, "Patch release")</td>
+									<td>@tierSelect(row, "minor", row.Minor, "Minor release")</td>
+									<td>@tierSelect(row, "major", row.Major, "Major release")</td>
 								</tr>
 							}
 						</tbody>
 					</table>
 				</div>
+				<label class="min-age" title="A release younger than this waits before Goliash proposes it: no deadline and no automatic pull request until then. Security fixes, exploited vulnerabilities and end of life do not wait.">
+					Minimum release age
+					<select name="min_age">
+						for _, d := range minAgeDays {
+							<option value={ itoa(d) } selected?={ d == v.Deadlines.MinAge }>{ minAgeLabel(d) }</option>
+						}
+					</select>
+				</label>
 				<label class="check" title="A member's acknowledgement then needs a reason, ends within 90 days, and quiets nothing until an admin approves it">
 					<input type="checkbox" name="approval" checked?={ v.Deadlines.Approval }/>
 					Accepted risks need an admin's approval

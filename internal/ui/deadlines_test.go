@@ -152,3 +152,51 @@ func TestCriticalityDeadlines(t *testing.T) {
 		t.Fatalf("app level not forgotten %v", apps)
 	}
 }
+
+// Deadlines for any newer release and the minimum release age are saved from the same form; an older form without
+// them keeps working, and a release that fixes vulnerabilities does not wait.
+func TestJumpDeadlinesForm(t *testing.T) {
+	e := newUIEnv(t)
+	ctx := context.Background()
+	admin, viewer := e.as(store.RoleAdmin), e.as(store.RoleViewer)
+	svc, _ := e.st.GetServiceByName(ctx, e.ws.Scope(), e.serviceOf("evil"))
+	if _, err := e.st.InsertReleases(ctx, e.ws.Scope(), svc.ID, []string{"1.28.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetReleaseSecurity(ctx, e.ws.Scope(), svc.ID, "1.28.0", "CVE-2026-1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.ui.checker.EvaluateDrift(ctx, e.ws.Scope())
+	form := url.Values{
+		"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "patch": {"14"}, "minor": {"60"}, "major": {"365"},
+		"critical_patch": {"7"}, "low_minor": {"0"}, "min_age": {"3"},
+	}
+	if code, _, _ := post(t, admin, e.srv.URL+"/security/deadlines", url.Values{"exploited": {"7"}, "security": {"30"}, "eol": {"30"}, "min_age": {"5"}}); code >= 400 {
+		t.Fatalf("odd age: %d", code)
+	}
+	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); rem.Any() || rem.MinAge != 0 {
+		t.Fatalf("an age off the list was saved: %+v", rem)
+	}
+	post(t, admin, e.srv.URL+"/security/deadlines", form)
+	rem, _ := e.st.Remediation(ctx, e.ws.Scope())
+	if d := rem.For(store.CriticalityCritical); d.Patch != 7 || d.Minor != 60 || d.Major != 365 || rem.MinAge != 3 {
+		t.Fatalf("critical %+v, min age %d", d, rem.MinAge)
+	}
+	if d := rem.For(store.CriticalityLow); d.Minor != 0 || d.Patch != 14 {
+		t.Fatalf("low %+v", d)
+	}
+	_, page := get(t, viewer, e.srv.URL+"/security", nil)
+	for _, want := range []string{"New releases wait 3 days", "Critical — exploited vulnerability: 7 days · security fix: 30 days · end of life: 30 days · patch: 7 days · minor: 60 days · major: 365 days"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("Security page misses %q", want)
+		}
+	}
+	if _, page = get(t, viewer, e.srv.URL+"/updates", nil); strings.Contains(page, "waits until") {
+		t.Error("a release that fixes vulnerabilities waits for the minimum age")
+	}
+	// The form as it was: no jumps, no age.
+	post(t, admin, e.srv.URL+"/security/deadlines", url.Values{"exploited": {"7"}, "security": {"30"}, "eol": {"30"}})
+	if rem, _ = e.st.Remediation(ctx, e.ws.Scope()); rem.Patch != 0 || rem.MinAge != 0 || rem.Exploited != 7 {
+		t.Fatalf("older form %+v", rem)
+	}
+}
