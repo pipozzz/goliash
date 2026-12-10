@@ -286,6 +286,14 @@ func deadlineRows(r store.Remediation) []deadlineRow {
 	return out
 }
 
+// tierHint says under a deadlines row's level which services it covers.
+func tierHint(row deadlineRow) string {
+	if row.Normal {
+		return "default, no criticality set"
+	}
+	return "empty fields as normal"
+}
+
 // tierField names a deadlines form select: the normal level's keep their old names.
 func tierField(row deadlineRow, reason string) string {
 	if row.Normal {

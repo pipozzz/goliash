@@ -588,7 +588,10 @@ templ deadlinesPanel(v SecurityView) {
 						<tbody>
 							for _, row := range deadlineRows(v.Deadlines) {
 								<tr>
-									<th scope="row">{ row.Label }</th>
+									<th scope="row">
+										{ row.Label }
+										<span class="row-hint">{ tierHint(row) }</span>
+									</th>
 									<td>@tierSelect(row, "exploited", row.Exploited, "Exploited vulnerability")</td>
 									<td>@tierSelect(row, "security", row.Security, "Security fix")</td>
 									<td>@tierSelect(row, "eol", row.EOL, "End of life")</td>
@@ -600,6 +603,7 @@ templ deadlinesPanel(v SecurityView) {
 						</tbody>
 					</table>
 				</div>
+				<p class="muted deadline-help">Normal is the default: every service whose criticality is not set on its page, on its application or with the goliash.criticality label. Critical, high and low change only the days you pick for them; a field left at “as normal” takes the normal row’s days.</p>
 				<label class="min-age" title="A release younger than this waits before Goliash proposes it: no deadline and no automatic pull request until then. Security fixes, exploited vulnerabilities and end of life do not wait.">
 					Minimum release age
 					<select name="min_age">
