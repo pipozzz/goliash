@@ -1648,3 +1648,5 @@ tr.muted-row td { color: var(--muted); }
 .gone-lanes > summary { font-size: 13px; padding: 0 16px 10px; }
 .min-age { display: flex; align-items: center; gap: 8px; }
 .min-age select { width: auto; }
+.deadline-table .row-hint { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.deadline-help { margin: 8px 0 12px; font-size: 13px; }

@@ -107,6 +107,12 @@ func TestCriticalityDeadlines(t *testing.T) {
 		}
 	}
 	_, page = get(t, admin, e.srv.URL+"/security", nil)
+	// The form says which services the normal row covers and what an empty field means.
+	for _, want := range []string{"default, no criticality set", "empty fields as normal", "Normal is the default"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("deadlines form misses %q", want)
+		}
+	}
 	if !strings.Contains(page, `name="critical_security"`) || !strings.Contains(page, `<option value="">as normal</option>`) {
 		t.Error("the form has no levels")
 	}
