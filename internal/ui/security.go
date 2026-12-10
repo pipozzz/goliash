@@ -49,10 +49,14 @@ type SecurityView struct {
 	PatchMonths     []versions.PatchMonth   // production's time to patch, month by month
 	Deadlines       store.Remediation
 	CanSetDeadlines bool
-	Risks           []RiskView // accepted risks: those waiting for approval first, then those in force
-	Overdue         int
-	DueSoon         int
-	Since           string // the first day of the trend
+	// DeadlinesForm fills the admin's deadlines form: the saved deadlines, or the recommended ones when
+	// Recommended (asked with ?deadlines=recommended, nothing saved until the form is).
+	DeadlinesForm store.Remediation
+	Recommended   bool
+	Risks         []RiskView // accepted risks: those waiting for approval first, then those in force
+	Overdue       int
+	DueSoon       int
+	Since         string // the first day of the trend
 }
 
 // TrendLine is one number of the posture over time.
@@ -167,6 +171,10 @@ func (s *Server) security(w http.ResponseWriter, r *http.Request, p auth.Princip
 	v.CanSetDeadlines = p.Can(store.RoleAdmin)
 	if v.Deadlines, err = s.store.Remediation(r.Context(), p.Scope); err != nil {
 		return err
+	}
+	v.DeadlinesForm = v.Deadlines
+	if v.CanSetDeadlines && r.URL.Query().Get("deadlines") == "recommended" {
+		v.DeadlinesForm, v.Recommended = recommendedDeadlines(v.Deadlines), true
 	}
 	if v.Risks, err = s.acceptedRisks(r.Context(), p.Scope, time.Now()); err != nil {
 		return err
