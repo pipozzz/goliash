@@ -580,13 +580,16 @@ templ deadlinesPanel(v SecurityView) {
 		</div>
 		if v.CanSetDeadlines {
 			<form class="panel-body watch-form" method="post" action="/security/deadlines">
+				if v.Recommended {
+					<p class="notice" role="status">Recommended deadlines are filled in below: check them and press Save. Nothing changes until you do.</p>
+				}
 				<div class="scroll" tabindex="0">
 					<table class="deadline-table">
 						<thead>
 							<tr><th>Criticality</th><th>Exploited vulnerability</th><th>Security fix</th><th>End of life</th><th title="Any newer patch release, from when the first came out">Patch</th><th title="Any newer minor release, from when the first came out">Minor</th><th title="Any newer major release, from when the first came out">Major</th></tr>
 						</thead>
 						<tbody>
-							for _, row := range deadlineRows(v.Deadlines) {
+							for _, row := range deadlineRows(v.DeadlinesForm) {
 								<tr>
 									<th scope="row">
 										{ row.Label }
@@ -608,19 +611,24 @@ templ deadlinesPanel(v SecurityView) {
 					Minimum release age
 					<select name="min_age">
 						for _, d := range minAgeDays {
-							<option value={ itoa(d) } selected?={ d == v.Deadlines.MinAge }>{ minAgeLabel(d) }</option>
+							<option value={ itoa(d) } selected?={ d == v.DeadlinesForm.MinAge }>{ minAgeLabel(d) }</option>
 						}
 					</select>
 				</label>
 				<label class="check" title="A service reachable from outside its cluster or host (ingress, load balancer, public IP) gets the deadlines of the next more critical level: normal ones a high service's, high ones a critical's">
-					<input type="checkbox" name="exposed_stricter" checked?={ v.Deadlines.ExposedStricter }/>
+					<input type="checkbox" name="exposed_stricter" checked?={ v.DeadlinesForm.ExposedStricter }/>
 					Exposed services are one level more critical
 				</label>
 				<label class="check" title="A member's acknowledgement then needs a reason, ends within 90 days, and quiets nothing until an admin approves it">
-					<input type="checkbox" name="approval" checked?={ v.Deadlines.Approval }/>
+					<input type="checkbox" name="approval" checked?={ v.DeadlinesForm.Approval }/>
 					Accepted risks need an admin's approval
 				</label>
-				<button type="submit">Save</button>
+				<div class="deadline-actions">
+					<button type="submit">Save</button>
+					if !v.Recommended {
+						<a class="button secondary" href="/security?deadlines=recommended#deadlines" title="Fills the form with recommended days: exploited vulnerabilities within a week (3 days for critical and high services), security fixes and patch releases within a month, minor releases within 90 days. Nothing is saved until you press Save.">Fill in recommended</a>
+					}
+				</div>
 			</form>
 		}
 	</section>

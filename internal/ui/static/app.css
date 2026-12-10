@@ -1649,4 +1649,6 @@ tr.muted-row td { color: var(--muted); }
 .min-age { display: flex; align-items: center; gap: 8px; }
 .min-age select { width: auto; }
 .deadline-table .row-hint { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.deadline-actions { display: flex; gap: 8px; align-items: stretch; }
+.deadline-actions button { flex: 1; }
 .deadline-help { margin: 8px 0 12px; font-size: 13px; }

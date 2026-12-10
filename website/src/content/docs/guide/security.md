@@ -55,6 +55,12 @@ in days, for three reasons to upgrade:
 
 An upgrade with several reasons takes the earliest deadline.
 
+**Fill in recommended**, under the form, fills it with a starting point: exploited vulnerabilities within a week,
+security fixes, end of life and patch releases within 30 days, minor releases within 90 days, no major deadline;
+critical services 3 days for an exploited vulnerability and 7 for a fix, high ones 3 and 14, low ones looser; new
+releases wait 3 days and exposed services count one level more critical. Nothing is saved until you press *Save*,
+so change any of it first.
+
 ### Deadlines by criticality
 
 Not every service deserves the same clock. Each service has a **criticality**: *critical*, *high*, *normal* (the

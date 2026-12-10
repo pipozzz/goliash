@@ -286,6 +286,22 @@ func deadlineRows(r store.Remediation) []deadlineRow {
 	return out
 }
 
+// recommendedDeadlines are the days the deadlines form offers to fill in: a month for a fix or a patch, a week
+// for an exploited vulnerability, stricter for critical and high services and looser for low ones. The
+// approval rule stays as cur has it.
+func recommendedDeadlines(cur store.Remediation) store.Remediation {
+	d := func(n int) *int { return &n }
+	return store.Remediation{
+		Exploited: 7, Security: 30, EOL: 30, Patch: 30, Minor: 90,
+		MinAge: 3, ExposedStricter: true, Approval: cur.Approval,
+		Tiers: map[string]store.TierDays{
+			store.CriticalityCritical: {Exploited: d(3), Security: d(7), EOL: d(14), Patch: d(14)},
+			store.CriticalityHigh:     {Exploited: d(3), Security: d(14)},
+			store.CriticalityLow:      {Exploited: d(14), Security: d(60), EOL: d(90), Patch: d(90), Minor: d(180)},
+		},
+	}
+}
+
 // tierHint says under a deadlines row's level which services it covers.
 func tierHint(row deadlineRow) string {
 	if row.Normal {

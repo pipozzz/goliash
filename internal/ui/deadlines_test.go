@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -215,4 +216,60 @@ func TestJumpDeadlinesForm(t *testing.T) {
 	if rem, _ = e.st.Remediation(ctx, e.ws.Scope()); rem.Patch != 0 || rem.MinAge != 0 || rem.Exploited != 7 {
 		t.Fatalf("older form %+v", rem)
 	}
+}
+
+// An admin can have the deadlines form filled with recommended days: nothing is saved until the form is, and
+// the form as filled saves exactly the recommended deadlines. A viewer gets no form.
+func TestRecommendedDeadlines(t *testing.T) {
+	e := newUIEnv(t)
+	ctx := context.Background()
+	admin, viewer := e.as(store.RoleAdmin), e.as(store.RoleViewer)
+	_, page := get(t, admin, e.srv.URL+"/security", nil)
+	if !strings.Contains(page, "?deadlines=recommended") || strings.Contains(page, "Recommended deadlines are filled in") {
+		t.Fatal("the form offers no recommended deadlines")
+	}
+	_, page = get(t, admin, e.srv.URL+"/security?deadlines=recommended", nil)
+	if !strings.Contains(page, "Recommended deadlines are filled in") {
+		t.Fatal("no notice on the filled form")
+	}
+	if rem, _ := e.st.Remediation(ctx, e.ws.Scope()); rem.Any() {
+		t.Fatalf("filling the form saved deadlines: %+v", rem)
+	}
+	form := filledForm(page)
+	if form.Get("security") != "30" || form.Get("critical_exploited") != "3" || form.Get("high_eol") != "" || form.Get("min_age") != "3" || form.Get("exposed_stricter") != "on" {
+		t.Fatalf("filled form %v", form)
+	}
+	post(t, admin, e.srv.URL+"/security/deadlines", form)
+	got, _ := e.st.Remediation(ctx, e.ws.Scope())
+	if want := recommendedDeadlines(store.Remediation{}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("saved %+v, want %+v", got, want)
+	}
+	if _, page := get(t, viewer, e.srv.URL+"/security?deadlines=recommended", nil); strings.Contains(page, "Recommended deadlines are filled in") {
+		t.Fatal("a viewer got the form")
+	}
+}
+
+var (
+	selectRe   = regexp.MustCompile(`(?s)<select name="([a-z_]+)"[^>]*>(.*?)</select>`)
+	selectedRe = regexp.MustCompile(`<option value="([0-9]*)" selected`)
+	checkedRe  = regexp.MustCompile(`<input type="checkbox" name="([a-z_]+)" checked`)
+)
+
+// filledForm reads what the deadlines form would send as rendered: each select's selected option and each
+// checked box.
+func filledForm(page string) url.Values {
+	i := strings.Index(page, `action="/security/deadlines"`)
+	page = page[i : i+strings.Index(page[i:], "</form>")]
+	form := url.Values{}
+	for _, m := range selectRe.FindAllStringSubmatch(page, -1) {
+		v := ""
+		if s := selectedRe.FindStringSubmatch(m[2]); s != nil {
+			v = s[1]
+		}
+		form.Set(m[1], v)
+	}
+	for _, m := range checkedRe.FindAllStringSubmatch(page, -1) {
+		form.Set(m[1], "on")
+	}
+	return form
 }
