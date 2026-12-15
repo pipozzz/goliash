@@ -110,6 +110,24 @@ func TestLatest(t *testing.T) {
 	}
 }
 
+// Metabase releases with three numbers and hotfixes with four: both are one scheme, while its .x lines, its betas
+// and a two-number line stay out.
+func TestLatestHotfixScheme(t *testing.T) {
+	tags := strings.Fields("v0.65.10.x v0.65.x v0.65.9.3 v0.65.9.4 v0.65.9.x v0.65.10 v0.66.0.9-beta latest v0.64-lts")
+	if u := Latest(tags, "v0.65.9.4", Policy{}); u.Latest.Raw != "v0.65.10" {
+		t.Fatalf("from a hotfix: %+v", u.Latest)
+	}
+	if u := Latest(append(tags, "v0.65.10.1"), "v0.65.10", Policy{}); u.Latest.Raw != "v0.65.10.1" {
+		t.Fatalf("to a hotfix: %+v", u.Latest)
+	}
+	if u := Latest(tags, "v0.65.10", Policy{}); u.Latest.Raw != "v0.65.10" {
+		t.Fatalf("up to date: %+v", u.Latest)
+	}
+	if u := Latest(strings.Fields("16 16.4 17 17.1"), "16.4", Policy{}); u.Latest.Raw != "17.1" {
+		t.Fatalf("a line that moves counted: %+v", u.Latest)
+	}
+}
+
 func TestParsePolicy(t *testing.T) {
 	p, err := ParsePolicy([]byte(`{"tag_filter":"^\\d+\\.\\d+$","track":"minor","pin_major":15,"prerelease":false}`))
 	if err != nil || p.Track != JumpMinor || *p.PinMajor != 15 {

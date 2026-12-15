@@ -85,7 +85,8 @@ Without a `tag_filter`, tags are compared **like with like**: a service running 
 other `-alpine` tags with three version parts, so `latest`, `mainline` or `1.27-bookworm` do not count. A tag that is no
 version names a flavour: `alpine` is compared with the newest `8.2.1-alpine`, `pg18` with `0.8.1-pg18`, while
 `latest` or `stable` are compared with plain releases. Tags such as `-testing`, `-unstable` or `-insiders` count as
-prereleases.
+prereleases. Three and four version parts are one scheme, releases and their hotfixes: Metabase's `v0.65.9.4` is
+behind `v0.65.10` (read as `v0.65.10.0`), while a line that moves (`16`, `v0.65.x`) is not a release to move to.
 
 ```sh
 goliash service set -name postgres -track minor -pin-major 15
