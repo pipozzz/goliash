@@ -406,12 +406,15 @@ func Candidates(tags []string, running string, p Policy) []Version {
 		if major != nil && !major.MatchString(strconv.Itoa(v.part(0))) {
 			continue
 		}
+		if v.Line && (!curOK || !cur.Line) {
+			continue // v0.65.10.x moves with the line: the release it points at is the version
+		}
 		if v.Pre != "" && !p.Prerelease && (!curOK || cur.Pre == "") {
 			continue
 		}
 		if filter == nil && curOK {
 			// Without a filter, only compare like with like: same flavour, same precision.
-			if v.Variant != cur.Variant || len(v.Parts) != len(cur.Parts) && !p.AnyPrecision {
+			if v.Variant != cur.Variant || len(v.Parts) != len(cur.Parts) && !p.AnyPrecision && !hotfixScheme(len(v.Parts), len(cur.Parts)) {
 				continue
 			}
 			if p.AnyPrecision && len(v.Parts) > len(cur.Parts) {
@@ -431,6 +434,11 @@ func Candidates(tags []string, running string, p Policy) []Version {
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Compare(out[j]) > 0 })
 	return out
 }
+
+// hotfixScheme says whether tags of a and b parts are one release scheme: releases with three numbers and hotfixes
+// with a fourth (Metabase's v0.65.10 after v0.65.9.4), the missing fourth read as 0. Fewer numbers stay apart: 16
+// names a line that moves, 16.4 a release.
+func hotfixScheme(a, b int) bool { return a >= 3 && b >= 3 }
 
 // truncateVersion is v at n parts: 8.1.2 at one is 8.
 func truncateVersion(v Version, n int) Version {
